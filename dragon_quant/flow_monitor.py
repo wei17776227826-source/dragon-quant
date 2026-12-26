@@ -102,18 +102,27 @@ def fetch_pool(kind, date):
     qdate = str(data.get("qdate") or date)
     return min(date, qdate), data.get("pool") or []
 
+_tencent_down_until = 0.0   # 腾讯超时后熔断截止时间，避免每轮都等超时+加重限流
+
+
 def fetch_tencent(codes):
     """腾讯行情批量报价（竞价时段为虚拟开盘价口径），返回 {code: {...}}"""
+    global _tencent_down_until
     out = {}
-    for i in range(0, len(codes), 60):
-        batch = codes[i:i + 60]
+    if time.time() < _tencent_down_until:
+        codes_tencent = []
+    else:
+        codes_tencent = codes
+    for i in range(0, len(codes_tencent), 60):
+        batch = codes_tencent[i:i + 60]
         q = ",".join(("sh" if c.startswith(("6", "9")) else
                       "bj" if c.startswith(("8", "4")) else "sz") + c for c in batch)
         try:
             text = http_get(f"https://qt.gtimg.cn/q={q}", "gbk", timeout=6)
         except Exception as e:
-            print(f"[tencent] 获取失败: {e}", file=sys.stderr)
-            continue
+            print(f"[tencent] 获取失败: {e}（熔断5分钟走新浪兜底）", file=sys.stderr)
+            _tencent_down_until = time.time() + 300
+            break
         for line in text.strip().splitlines():
             m = re.match(r'v_\w+="([^"]*)"', line)
             if not m:
