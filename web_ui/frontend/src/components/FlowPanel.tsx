@@ -1,24 +1,42 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { fetchFlowState, type FlowState } from "../api";
 import { SectionCard } from "./SectionCard";
 
 /**
  * 盘中资金流向：播报命中 → 题材扩散 → 天花板池（三栏流向图）。
- * 数据由后端 flow_monitor 引擎后台刷新，本面板按 poll_seconds 倒计时轮询快照。
- * 连线：命中→主导题材（蓝），题材→天花板池个股（红）。
+ *
+ * 设计：每个题材一种专属色，命中/题材/天花板池三栏同色贯穿，
+ * 连线带辉光与左→右流动虚线；悬停任意一行高亮整条链路、其余变暗。
+ * 数据由后端 flow_monitor 引擎后台刷新，本面板按 poll_seconds 倒计时轮询。
  */
-const row: React.CSSProperties = {
-  display: "flex", alignItems: "center", gap: 6, padding: "3px 4px",
+
+/** 题材专属色（按扩散排名分配，循环使用） */
+const THEME_COLORS = [
+  "#ff4d6d", "#ffa940", "#ffd166", "#3ddc97", "#22d3ee", "#4d7dff",
+  "#a78bfa", "#f472b6", "#84cc16", "#fb923c", "#38bdf8", "#e879f9",
+  "#34d399", "#facc15", "#60a5fa", "#f87171",
+];
+const FALLBACK = "#7d8db0";
+
+const rowBase: React.CSSProperties = {
+  display: "flex", alignItems: "center", gap: 6, padding: "3.5px 7px",
   fontSize: 12.5, whiteSpace: "nowrap", overflow: "hidden",
+  borderRadius: 6, borderLeft: "3px solid transparent",
+  transition: "background .15s, opacity .15s", cursor: "default",
 };
-const dim: React.CSSProperties = { color: "var(--mantine-color-dimmed)", fontSize: 11 };
+const dim: React.CSSProperties = { color: "#7d8db0", fontSize: 11 };
 const right: React.CSSProperties = { marginLeft: "auto", textAlign: "right" };
+const colTitle: React.CSSProperties = {
+  fontSize: 12, fontWeight: 700, letterSpacing: 1.5, color: "#93a7cf",
+  padding: "0 7px 6px", display: "flex", justifyContent: "space-between",
+};
 
 export function FlowPanel() {
   const [state, setState] = useState<FlowState | null>(null);
   const [remain, setRemain] = useState(20);
   const [wires, setWires] = useState("");
+  const [hover, setHover] = useState<string | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const pollRef = useRef(20);
   const seenAlerts = useRef<string[] | null>(null);
@@ -52,6 +70,16 @@ export function FlowPanel() {
     return () => window.clearInterval(id);
   }, [refresh]);
 
+  /** 题材 → 专属色 */
+  const colorOf = useMemo(() => {
+    const map: Record<string, string> = {};
+    (state?.diffusion || []).forEach((d, i) => {
+      map[d.theme] = THEME_COLORS[i % THEME_COLORS.length];
+    });
+    return (theme: string) => map[theme] || FALLBACK;
+  }, [state]);
+
+  // 连线：命中→主导题材、题材→天花板池，颜色随题材；悬停时只亮该题材链路
   useEffect(() => {
     const board = boardRef.current;
     if (!board || !state || state.status !== "ok") return;
@@ -65,30 +93,33 @@ export function FlowPanel() {
       board.querySelectorAll("[data-theme-row]").forEach((el) => {
         themeEl[(el as HTMLElement).dataset.themeRow!] = el;
       });
-      const curve = (a: [number, number], b: [number, number], color: string) => {
+      const curve = (a: [number, number], b: [number, number], theme: string) => {
+        const color = colorOf(theme);
+        const active = !hover || hover === theme;
         const mx = (a[0] + b[0]) / 2;
         const d = `M${a[0]},${a[1]} C${mx},${a[1]} ${mx},${b[1]} ${b[0]},${b[1]}`;
-        // 底层辉光 + 上层流动虚线（CSS 动画驱动 dashoffset，形成左→右流动感）+ 两端锚点
-        return `<path d="${d}" fill="none" stroke="${color}" stroke-width="5" opacity="0.16" stroke-linecap="round"/>`
-          + `<path class="flow-wire" d="${d}" fill="none" stroke="${color}" stroke-width="2" opacity="0.9" stroke-linecap="round"/>`
-          + `<circle cx="${a[0]}" cy="${a[1]}" r="2.6" fill="${color}"/>`
-          + `<circle cx="${b[0]}" cy="${b[1]}" r="2.6" fill="${color}"/>`;
+        return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${hover === theme ? 9 : 5}" opacity="${active ? 0.18 : 0.03}" stroke-linecap="round"/>`
+          + `<path class="flow-wire" d="${d}" fill="none" stroke="${color}" stroke-width="${hover === theme ? 2.8 : 2}" opacity="${active ? 0.95 : 0.12}" stroke-linecap="round"/>`
+          + `<circle cx="${a[0]}" cy="${a[1]}" r="2.8" fill="${color}" opacity="${active ? 1 : 0.25}"/>`
+          + `<circle cx="${b[0]}" cy="${b[1]}" r="2.8" fill="${color}" opacity="${active ? 1 : 0.25}"/>`;
       };
       let paths = "";
       board.querySelectorAll("[data-hit]").forEach((el) => {
-        const t = themeEl[(el as HTMLElement).dataset.theme!];
-        if (t) paths += curve(anchor(el, "r"), anchor(t, "l"), "#4d7dff");
+        const theme = (el as HTMLElement).dataset.theme!;
+        const t = themeEl[theme];
+        if (t) paths += curve(anchor(el, "r"), anchor(t, "l"), theme);
       });
       board.querySelectorAll("[data-ceil]").forEach((el) => {
-        const t = themeEl[(el as HTMLElement).dataset.theme!];
-        if (t) paths += curve(anchor(t, "r"), anchor(el, "l"), "#ff4d6d");
+        const theme = (el as HTMLElement).dataset.theme!;
+        const t = themeEl[theme];
+        if (t) paths += curve(anchor(t, "r"), anchor(el, "l"), theme);
       });
       setWires(paths);
     };
     const raf = requestAnimationFrame(draw);
     window.addEventListener("resize", draw);
     return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", draw); };
-  }, [state]);
+  }, [state, hover, colorOf]);
 
   if (!state) {
     return (
@@ -108,11 +139,24 @@ export function FlowPanel() {
   const st = state.stats;
   const ladder = Object.entries(st.ladder).map(([k, v]) => `${k}板×${v}`).join(" / ") || "无";
   const au = state.auction;
+  const maxCount = Math.max(1, ...state.diffusion.map((d) => d.count));
+  const maxFund = Math.max(0.01, ...state.ceiling.map((c) => c.fund_yi));
+
+  const rowStyle = (theme: string): React.CSSProperties => ({
+    ...rowBase,
+    borderLeftColor: colorOf(theme),
+    background: hover === theme ? `${colorOf(theme)}22` : "transparent",
+    opacity: !hover || hover === theme ? 1 : 0.38,
+  });
+  const hoverProps = (theme: string) => ({
+    onMouseEnter: () => setHover(theme),
+    onMouseLeave: () => setHover(null),
+  });
 
   return (
     <SectionCard
       title="资金流向 · 播报命中 → 题材扩散 → 天花板池"
-      hint={`交易日 ${state.trade_date} · 更新于 ${state.updated_at} · ${remain}秒后刷新`}
+      hint={`交易日 ${state.trade_date} · 更新于 ${state.updated_at} · ${remain}秒后刷新 · 悬停高亮链路`}
       actions={
         <Group gap={6}>
           <Badge variant="light" color="red">涨停 {st.zt_count}</Badge>
@@ -123,9 +167,19 @@ export function FlowPanel() {
         </Group>
       }
     >
-      <div ref={boardRef} style={{ position: "relative" }}>
+      <div
+        ref={boardRef}
+        style={{
+          position: "relative", borderRadius: 12, padding: "14px 16px 10px",
+          background:
+            "radial-gradient(900px 320px at 18% -10%, rgba(77,125,255,.14), transparent 60%)," +
+            "radial-gradient(900px 320px at 82% -10%, rgba(255,77,109,.13), transparent 60%)," +
+            "linear-gradient(180deg,#0a1122,#0c1428)",
+          border: "1px solid #1c2a4a", color: "#dbe4f5",
+        }}
+      >
         <style>{`
-          .flow-wire { stroke-dasharray: 7 6; animation: flow-dash 0.9s linear infinite; }
+          .flow-wire { stroke-dasharray: 7 6; animation: flow-dash 0.85s linear infinite; }
           @keyframes flow-dash { to { stroke-dashoffset: -13; } }
           @media (prefers-reduced-motion: reduce) { .flow-wire { animation: none; } }
         `}</style>
@@ -136,14 +190,14 @@ export function FlowPanel() {
         <div
           style={{
             position: "relative", display: "grid",
-            gridTemplateColumns: "minmax(240px,1fr) minmax(190px,0.75fr) minmax(280px,1.1fr)",
+            gridTemplateColumns: "minmax(240px,1fr) minmax(200px,0.8fr) minmax(290px,1.1fr)",
             columnGap: 120,
           }}
         >
-          <Stack gap={0}>
-            <Text size="xs" fw={600} c="dimmed">播报命中 · 每拍占比（{state.hits.length}条）</Text>
+          <Stack gap={1}>
+            <div style={colTitle}><span>播报命中 · 每拍占比</span><span>{state.hits.length}条</span></div>
             {state.hits.length ? state.hits.map((h) => (
-              <div key={h.code} style={row} data-hit={h.code} data-theme={h.theme}>
+              <div key={h.code} style={rowStyle(h.theme)} data-hit={h.code} data-theme={h.theme} {...hoverProps(h.theme)}>
                 <span style={dim}>{h.time}</span>
                 <b>{h.name}</b>
                 <span style={dim}>{h.code}</span>
@@ -151,33 +205,65 @@ export function FlowPanel() {
                   {h.kind}{h.extra ? `·${h.extra}` : ""}
                 </Badge>
                 <span style={right}>
-                  {h.tick_share != null && <span style={{ color: "#4d7dff", fontSize: 11, marginRight: 6 }}>{h.tick_share}%</span>}
-                  <b style={{ color: "#ff2e4d" }}>进度{h.progress}</b>
+                  {h.tick_share != null && (
+                    <span style={{ color: colorOf(h.theme), fontSize: 11, marginRight: 6 }}>{h.tick_share}%</span>
+                  )}
+                  <b style={{ color: h.progress >= 100 ? "#ff2e4d" : "#ff8fa3" }}>进度{h.progress}</b>
                 </span>
               </div>
             )) : <Text size="sm" c="dimmed">暂无命中信号</Text>}
           </Stack>
-          <Stack gap={0}>
-            <Text size="xs" fw={600} c="dimmed">题材扩散（{state.diffusion.length}条）</Text>
-            {state.diffusion.length ? state.diffusion.map((d, i) => (
-              <div key={d.theme} style={row} data-theme-row={d.theme}>
-                <Badge size="xs" variant={i < 3 ? "filled" : "light"} color="red">{d.rank}</Badge>
-                <b>{d.theme}</b>
-                <span style={{ ...right, color: "#4d7dff", fontSize: 11.5 }}>
-                  {d.count}家扩散 · 主导{d.main_count}家
-                </span>
-              </div>
-            )) : <Text size="sm" c="dimmed">暂无题材扩散</Text>}
+
+          <Stack gap={1}>
+            <div style={colTitle}><span>题材扩散</span><span>{state.diffusion.length}条</span></div>
+            {state.diffusion.length ? state.diffusion.map((d) => {
+              const color = colorOf(d.theme);
+              return (
+                <div key={d.theme} style={{ ...rowStyle(d.theme), padding: "5px 7px" }}
+                     data-theme-row={d.theme} {...hoverProps(d.theme)}>
+                  <span style={{
+                    background: color, color: "#0a1122", fontWeight: 800, fontSize: 10.5,
+                    borderRadius: 5, padding: "1px 6px", minWidth: 26, textAlign: "center",
+                    boxShadow: `0 0 10px ${color}88`,
+                  }}>{d.rank}</span>
+                  <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                    <b style={{ color }}>{d.theme}</b>
+                    <span style={{
+                      height: 4, borderRadius: 2, background: "#1c2a4a", width: 110, overflow: "hidden",
+                    }}>
+                      <span style={{
+                        display: "block", height: "100%", borderRadius: 2,
+                        width: `${(d.count / maxCount) * 100}%`,
+                        background: `linear-gradient(90deg, ${color}66, ${color})`,
+                      }} />
+                    </span>
+                  </span>
+                  <span style={{ ...right, fontSize: 11.5, color: "#aebfe2" }}>
+                    {d.count}家 · 主导{d.main_count}
+                  </span>
+                </div>
+              );
+            }) : <Text size="sm" c="dimmed">暂无题材扩散</Text>}
           </Stack>
-          <Stack gap={0}>
-            <Text size="xs" fw={600} c="dimmed">天花板池 · 封单（{state.ceiling.length}只）</Text>
+
+          <Stack gap={1}>
+            <div style={colTitle}><span>天花板池 · 封单</span><span>{state.ceiling.length}只</span></div>
             {state.ceiling.length ? state.ceiling.map((c) => (
-              <div key={c.code} style={row} data-ceil={c.code} data-theme={c.theme}>
+              <div key={c.code} style={rowStyle(c.theme)} data-ceil={c.code} data-theme={c.theme} {...hoverProps(c.theme)}>
                 <b>{c.name}</b>
                 <span style={dim}>{c.code}</span>
-                <Badge size="xs" variant="light" color="red">{c.lbc > 1 ? `${c.lbc}B` : "首"}</Badge>
+                <Badge size="xs" variant="filled" color={c.lbc >= 3 ? "red" : c.lbc === 2 ? "orange" : "gray"}>
+                  {c.lbc > 1 ? `${c.lbc}B` : "首"}
+                </Badge>
                 <span style={dim}>{c.industry}{c.zbc ? ` · 炸${c.zbc}` : ""} · 首封{c.first_time.slice(0, 5)}</span>
-                <span style={right}><b style={{ color: "#e8a13a" }}>{c.fund_yi}y</b></span>
+                <span style={{ ...right, display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{
+                    display: "inline-block", height: 5, borderRadius: 3,
+                    width: Math.max(6, (c.fund_yi / maxFund) * 44),
+                    background: `linear-gradient(90deg, ${colorOf(c.theme)}55, ${colorOf(c.theme)})`,
+                  }} />
+                  <b style={{ color: "#ffd166" }}>{c.fund_yi}y</b>
+                </span>
               </div>
             )) : <Text size="sm" c="dimmed">当日无涨停</Text>}
           </Stack>
@@ -185,12 +271,12 @@ export function FlowPanel() {
       </div>
 
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" mt="md">
-        <Stack gap={0}>
+        <Stack gap={1}>
           <Text size="xs" fw={600} c="dimmed">
             竞价强弱 · 昨日涨停今日表现（{au.phase} · 高开≥5% {au.strong}只 / 低开 {au.weak}只）
           </Text>
           {au.rows.length ? au.rows.map((r) => (
-            <div key={r.code} style={row}>
+            <div key={r.code} style={{ ...rowBase, borderLeftColor: (r.pct ?? 0) >= 5 ? "#ff4d6d" : (r.pct ?? 0) >= 0 ? "#ffa940" : "#3ddc97" }}>
               <b>{r.name}</b>
               <span style={dim}>{r.code}</span>
               <Badge size="xs" variant="light" color="red">昨{r.prev_lbc > 1 ? `${r.prev_lbc}B` : "首板"}</Badge>
@@ -204,7 +290,7 @@ export function FlowPanel() {
             </div>
           )) : <Text size="sm" c="dimmed">暂无昨日涨停数据</Text>}
         </Stack>
-        <Stack gap={0}>
+        <Stack gap={1}>
           <Group justify="space-between">
             <Text size="xs" fw={600} c="dimmed">告警流</Text>
             <Text
@@ -215,7 +301,7 @@ export function FlowPanel() {
             </Text>
           </Group>
           {state.alerts.length ? state.alerts.map((a, i) => (
-            <div key={i} style={row}>
+            <div key={i} style={rowBase}>
               <span style={dim}>{a.ts}</span>
               <Badge size="xs" variant="light" color={a.kind === "炸板" ? "green" : a.kind === "封板" ? "red" : "yellow"}>
                 {a.kind}
