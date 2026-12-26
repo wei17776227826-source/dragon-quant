@@ -4,6 +4,7 @@
 """
 
 import json, sys, time
+import urllib.error
 import urllib.request
 from typing import Optional
 from dragon_quant.models.types import Quote, KBar, StockInfo, SectorPerformance
@@ -11,6 +12,14 @@ from dragon_quant.providers.base import StockProvider
 from dragon_quant.providers.cookie import get_xq
 
 BASE = "https://stock.xueqiu.com"
+
+_warned: set[str] = set()   # 同类失败只提示一次，避免扫榜时刷屏
+
+
+def _warn_once(key: str, msg: str) -> None:
+    if key not in _warned:
+        _warned.add(key)
+        print(msg, file=sys.stderr)
 
 HEADERS = {
     "Accept": "*/*",
@@ -61,12 +70,32 @@ def _fetch(path: str, logger=None, endpoint: str = "") -> Optional[dict]:
             raw = resp.read().decode("utf-8")
             data = json.loads(raw)
         elapsed = (time.time() - t0) * 1000
+    except urllib.error.HTTPError as e:
+        elapsed = (time.time() - t0) * 1000
+        detail = ""
+        try:
+            detail = json.loads(e.read().decode("utf-8", "replace")).get(
+                "error_description", "")
+        except Exception:
+            pass
+        if logger:
+            logger.api("xueqiu", endpoint, ok=False,
+                       elapsed_ms=elapsed, error=f"HTTP {e.code} {detail}")
+        if e.code in (400, 401, 403):
+            # 雪球对失效/过期 Cookie 返回 400（error_code 400016），不是接口坏了
+            _warn_once("cookie", "  ⚠️ 雪球 Cookie 已失效或过期（HTTP "
+                                 f"{e.code}）：请在网页版 Cookie 页重新粘贴，"
+                                 "或运行 dragon-quant data cookie-fetch 刷新。"
+                                 "后续同类失败不再重复提示。")
+        else:
+            _warn_once(f"http{e.code}", f"  ⚠️ 雪球请求失败: HTTP {e.code} {detail}")
+        return None
     except Exception as e:
         elapsed = (time.time() - t0) * 1000
         if logger:
             logger.api("xueqiu", endpoint, ok=False,
                        elapsed_ms=elapsed, error=str(e))
-        print(f"  ⚠️ 雪球请求失败: {e}", file=sys.stderr)
+        _warn_once(type(e).__name__, f"  ⚠️ 雪球请求失败: {e}")
         return None
 
     if data.get("error_code") and data["error_code"] != 0:
