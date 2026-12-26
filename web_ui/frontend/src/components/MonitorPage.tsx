@@ -42,6 +42,7 @@ import { errText, fmtCnDate, fmtCnDateTime, fmtNum, fmtPct, normalizeDate, pctCo
 import { MONITOR_PHASE_META as PHASE_META } from "../utils";
 import dayjs from "dayjs";
 import { AuctionPanel } from "./AuctionPanel";
+import { FlowPanel } from "./FlowPanel";
 import { DataTable, type Column } from "./DataTable";
 import { HoldingsPanel } from "./HoldingsPanel";
 import { ScanLogPane } from "./ScanLogPane";
@@ -367,6 +368,7 @@ export function MonitorPage() {
 
   return (
     <Stack gap="md">
+      <FlowPanel />
       <SectionCard
         title="盘中买入监测"
         hint="长驻轮询进程：集合竞价每 5 秒、连续竞价默认每 300 秒读一次腾讯行情"

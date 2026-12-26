@@ -116,6 +116,7 @@ web_ui api: POST /api/monitor/start  → jobs.MonitorRunner（守护线程）→
 | 加 CLI 命令 | `cli.py` parser + dispatch + `_cmd_*` | 同步 AGENTS.md/README.md |
 | 改回测逻辑 | `review.py` | 默认读写 `dragons_v2` pending；写 review 字段 + vpa |
 | 改盘中买入策略/市场温度 | `monitor.py` | H5 开关在 `POST /api/monitor/start|stop`；默认关闭，竞价 5 秒/连续竞价 300 秒 |
+| 改资金流向三栏/题材扩散/告警 | `flow_monitor.py` + `web_ui/frontend/src/components/FlowPanel.tsx` | 接口 `GET /api/flow/state`；Webhook 环境变量 `DQ_FLOW_WEBHOOK` |
 | 改板块黑名单 | `storage/db.py`(表) + `cli.py`(blacklist 命令) | Phase A `_sector_ok` 消费 |
 
 ---

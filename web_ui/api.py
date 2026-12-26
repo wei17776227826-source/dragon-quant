@@ -710,6 +710,17 @@ def api_monitor_signals(api: "Api", params, query, body) -> dict:
     return {"date": date, "path": str(path), "count": len(rows), "signals": rows}
 
 
+@route("GET /api/flow/state")
+def api_flow_state(api: "Api", params, query, body) -> dict:
+    """盘中资金流向快照：播报命中 → 题材扩散 → 天花板池 + 竞价强弱 + 告警流。
+
+    采集引擎在进程内后台线程刷新（见 dragon_quant/flow_monitor.py），
+    本接口只读内存快照，不阻塞 HTTP。
+    """
+    from dragon_quant.flow_monitor import collect
+    return collect()
+
+
 # ════════════════════════════════════════════════════════════
 # Cookie
 # ════════════════════════════════════════════════════════════

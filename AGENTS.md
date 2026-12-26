@@ -145,6 +145,7 @@ dragon_quant/
 ├── peers.py                     # 全市场同行业涨停 peer 池（leadership.s_pct 的样本来源）
 ├── review.py                    # 龙头回测验证
 ├── monitor.py                   # 盘中买入信号 + 9:25 竞价买入决策（行情轮询/市场温度/板块强度，无界面依赖）
+├── flow_monitor.py              # 盘中资金流向：播报命中→题材扩散→天花板池 + 竞价强弱 + 告警（/api/flow/state，DQ_FLOW_WEBHOOK 推送）
 ├── holdings.py                  # 我的持仓记录 + 止盈止损判定（holdings.json；T+1 约束）
 ├── report_html.py               # 扫榜结果 HTML 报告渲染器（Save/*.html）
 ├── indicators.py                # 市场指标聚合（指数/成交额/涨停情绪/VIX，60s 缓存）

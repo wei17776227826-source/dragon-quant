@@ -326,6 +326,7 @@ dragon_quant/
 ├── peers.py              # 全市场同行业涨停 peer 池（领涨性分位的样本来源）
 ├── review.py             # 龙头回测
 ├── monitor.py            # 盘中买入信号计算（无界面依赖，H5 开关驱动）
+├── flow_monitor.py       # 资金流向监控：播报命中→题材扩散→天花板池（盘中监测页顶部面板）
 ├── web_ui/               # 回测 Web UI（Vite+React+TS / stdlib HTTPServer）
 └── models/types.py      # 数据模型
 ```

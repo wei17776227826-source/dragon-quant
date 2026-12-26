@@ -2177,3 +2177,37 @@ export async function fetchReversal(
   const out = await getJson<{ reversal: ReversalResult }>(`/api/reversal?${q.toString()}`, "核心反抽");
   return out.reversal;
 }
+
+// ════════════════════════════════════════════════════════════
+// 盘中资金流向（播报命中 → 题材扩散 → 天花板池）
+// ════════════════════════════════════════════════════════════
+
+export interface FlowHit {
+  code: string; name: string; time: string; kind: string; extra: string;
+  progress: number; tick_share: number | null; theme: string; pct: number;
+}
+export interface FlowTheme { rank: string; theme: string; count: number; main_count: number }
+export interface FlowCeiling {
+  code: string; name: string; lbc: number; industry: string; zbc: number;
+  first_time: string; fund_yi: number; theme: string;
+}
+export interface FlowAuctionRow {
+  code: string; name: string; prev_lbc: number; industry: string;
+  one_word: boolean; amount_yi: number | null; amount_ratio: number | null;
+  pct: number | null;
+}
+export interface FlowAlert { ts: string; kind: string; title: string; detail: string }
+export interface FlowState {
+  status: string; error?: string; trade_date: string; updated_at: string;
+  poll_seconds: number; webhook_configured: boolean; sources: string;
+  stats: { zt_count: number; zb_count: number; max_lbc: number;
+           seal_rate: number | null; ladder: Record<string, number> };
+  hits: FlowHit[]; diffusion: FlowTheme[]; ceiling: FlowCeiling[];
+  auction: { phase: string; prev_trade_date: string; strong: number;
+             weak: number; rows: FlowAuctionRow[] };
+  alerts: FlowAlert[];
+}
+
+export async function fetchFlowState(): Promise<FlowState> {
+  return getJson<FlowState>("/api/flow/state", "资金流向");
+}
