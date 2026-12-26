@@ -7,10 +7,21 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 
-# 综合信号取值
+# 综合信号取值（内部英文，展示用 signal_zh）
 SIGNAL_BULLISH = "bullish"
 SIGNAL_BEARISH = "bearish"
 SIGNAL_NEUTRAL = "neutral"
+
+SIGNAL_ZH = {
+    SIGNAL_BULLISH: "偏多",
+    SIGNAL_BEARISH: "偏空",
+    SIGNAL_NEUTRAL: "中性",
+}
+
+
+def signal_zh(signal: str) -> str:
+    """量价信号中文：偏多 / 偏空 / 中性。"""
+    return SIGNAL_ZH.get(signal, signal or "中性")
 
 
 @dataclass

@@ -90,6 +90,10 @@ def _ensure_dragon_columns(conn: sqlite3.Connection, source: str):
     cols = {r[1] for r in conn.execute(f"PRAGMA table_info({t['dragons']})")}
     if "is_true_dragon" not in cols:
         conn.execute(f"ALTER TABLE {t['dragons']} ADD COLUMN is_true_dragon INTEGER")
+    if "sell_date" not in cols:
+        conn.execute(f"ALTER TABLE {t['dragons']} ADD COLUMN sell_date TEXT")
+    if "sell_price" not in cols:
+        conn.execute(f"ALTER TABLE {t['dragons']} ADD COLUMN sell_price REAL")
 
 
 def _create_versioned_tables(conn: sqlite3.Connection, source: str):
@@ -165,6 +169,8 @@ CREATE TABLE IF NOT EXISTS {t['dragons']} (
     created_at            TEXT DEFAULT (datetime('now','localtime')),
     buy_date              TEXT,
     buy_price             REAL,
+    sell_date             TEXT,
+    sell_price            REAL,
     max_return_5d         REAL,
     max_drawdown_5d       REAL,
     max_return_hold_days  INTEGER,
@@ -738,7 +744,8 @@ def get_dragons(trade_date: str, source: str = "v2") -> list[dict]:
             "open_px, close_px, high_px, low_px, pct, turnover_rate, amount, market_cap, "
             "concepts_json, report_text, "
             "buy_date, buy_price, max_return_5d, max_drawdown_5d, "
-            "max_return_hold_days, review_status, version, is_true_dragon "
+            "max_return_hold_days, review_status, version, is_true_dragon, "
+            "sell_date, sell_price "
             f"FROM {t['dragons']} WHERE trade_date = ? ORDER BY composite_score DESC",
             (trade_date,),
         ).fetchall()
@@ -757,6 +764,7 @@ def get_dragons(trade_date: str, source: str = "v2") -> list[dict]:
                 "review_status": r[21],
                 "version": r[22] or "",
                 "is_true_dragon": bool(r[23]) if r[23] is not None else None,
+                "sell_date": r[24], "sell_price": r[25],
                 "source": source,
             }
             for r in rows
@@ -818,7 +826,8 @@ def get_pending_dragons(trade_date: Optional[str] = None,
             "board_count, open_px, close_px, high_px, low_px, pct, "
             "turnover_rate, amount, market_cap, concepts_json, report_text, "
             "buy_date, buy_price, max_return_5d, max_drawdown_5d, "
-            "max_return_hold_days, review_status, version, is_true_dragon "
+            "max_return_hold_days, review_status, version, is_true_dragon, "
+            "sell_date, sell_price "
             f"FROM {t['dragons']}"
         )
         params: list = []
@@ -853,6 +862,7 @@ def get_pending_dragons(trade_date: Optional[str] = None,
                 "review_status": r[22],
                 "version": r[23] or "",
                 "is_true_dragon": bool(r[24]) if r[24] is not None else None,
+                "sell_date": r[25], "sell_price": r[26],
                 "source": source,
             }
             for r in rows
@@ -864,6 +874,8 @@ def get_pending_dragons(trade_date: Optional[str] = None,
 def update_dragon_review(trade_date: str, code: str,
                          buy_date: Optional[str] = None,
                          buy_price: Optional[float] = None,
+                         sell_date: Optional[str] = None,
+                         sell_price: Optional[float] = None,
                          max_return_5d: Optional[float] = None,
                          max_drawdown_5d: Optional[float] = None,
                          max_return_hold_days: Optional[int] = None,
@@ -880,12 +892,15 @@ def update_dragon_review(trade_date: str, code: str,
                 f"UPDATE {t['dragons']} SET "
                 "buy_date = ?, "
                 "buy_price = ?, "
+                "sell_date = ?, "
+                "sell_price = ?, "
                 "max_return_5d = ?, "
                 "max_drawdown_5d = ?, "
                 "max_return_hold_days = ?, "
                 "review_status = ? "
                 "WHERE trade_date = ? AND code = ?",
-                (buy_date, buy_price, max_return_5d, max_drawdown_5d,
+                (buy_date, buy_price, sell_date, sell_price,
+                 max_return_5d, max_drawdown_5d,
                  max_return_hold_days, review_status, trade_date, code),
             )
             conn.commit()
@@ -1012,7 +1027,8 @@ def query_dragons(filters: dict = None,
             "board_count, open_px, close_px, high_px, low_px, pct, "
             "turnover_rate, amount, market_cap, concepts_json, report_text, "
             "buy_date, buy_price, max_return_5d, max_drawdown_5d, "
-            "max_return_hold_days, review_status, version, is_true_dragon "
+            "max_return_hold_days, review_status, version, is_true_dragon, "
+            "sell_date, sell_price "
             f"FROM {t['dragons']}"
         )
         params: list = []
@@ -1061,7 +1077,7 @@ def query_dragons(filters: dict = None,
             "trade_date", "code", "name", "rank", "composite_score",
             "board_count", "pct", "buy_date", "buy_price",
             "max_return_5d", "max_drawdown_5d", "max_return_hold_days",
-            "review_status", "source",
+            "sell_date", "sell_price", "review_status", "source",
         }
         order_col = sort_by if sort_by in ALLOWED and sort_by != "source" else "composite_score"
         order_dir = "DESC" if sort_dir.lower() == "desc" else "ASC"
@@ -1083,6 +1099,7 @@ def query_dragons(filters: dict = None,
                 "review_status": r[22],
                 "version": r[23] or "",
                 "is_true_dragon": bool(r[24]) if r[24] is not None else None,
+                "sell_date": r[25], "sell_price": r[26],
                 "source": source,
             }
             for r in rows

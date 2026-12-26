@@ -38,7 +38,7 @@ def analyze(code: str, source: str = "xueqiu", days: int = 60,
 
     Args:
         code:   股票代码（如 "600519"）
-        source: 数据源 xueqiu / tencent
+        source: 数据源 xueqiu / tencent / eastmoney
         days:   拉取日K线根数
         ctx:    覆盖 DEFAULT_CTX 的参数
 

@@ -23,6 +23,8 @@ class TestCliHelp(unittest.TestCase):
         self.assertIn("Commands:", output)
         self.assertIn("Examples:", output)
         self.assertIn("scan", output)
+        self.assertIn("web", output)          # 唯一保留的图形入口（H5）
+        self.assertNotIn("gui", output)       # 桌面 Tk 版已删除
         self.assertNotIn("scan_v2", output)
         self.assertIn("Use \"dragon-quant <command> -h\"", output)
 
@@ -63,7 +65,7 @@ class TestCliHelp(unittest.TestCase):
         self.assertEqual(cm.exception.code, 0)
         self.assertIn("Usage: dragon-quant data kline --code CODE [options]", output)
         self.assertIn("--code CODE", output)
-        self.assertIn("--source {xueqiu,tencent}", output)
+        self.assertIn("--source {xueqiu,tencent,eastmoney}", output)
         self.assertIn("--days DAYS", output)
 
 
@@ -87,8 +89,29 @@ class TestCliSourceArgs(unittest.TestCase):
             cli.main()
 
         mock_run.assert_called_once_with(
-            trade_date="2026-05-19", top_n=None, force=False, verbose=True, source="v2"
+            trade_date="2026-05-19", top_n=None, force=False, verbose=True, source="v2",
+            exit_mode="peak", hold_days=2, entry_price="open",
         )
+
+    def test_review_executable_exit_mode_flags(self):
+        """--exit/--hold/--entry 必须透传到 run_review（可执行口径）。"""
+        with patch("sys.argv", ["dragon-quant", "review", "--source", "v2",
+                                "--date", "20260519", "--exit", "open_to_close",
+                                "--hold", "2", "--entry", "close"]), \
+             patch("dragon_quant.review.run_review") as mock_run:
+            cli.main()
+
+        mock_run.assert_called_once_with(
+            trade_date="2026-05-19", top_n=None, force=False, verbose=True, source="v2",
+            exit_mode="open_to_close", hold_days=2, entry_price="close",
+        )
+
+    def test_review_rejects_unknown_exit_mode(self):
+        with patch("sys.argv", ["dragon-quant", "review", "--exit", "nope"]), \
+             patch("dragon_quant.review.run_review") as mock_run:
+            with self.assertRaises(SystemExit):
+                cli.main()
+        mock_run.assert_not_called()
 
     def test_review_ui_only_source_passes_to_server(self):
         with patch("sys.argv", ["dragon-quant", "review", "--ui-only", "--source", "v2", "--no-browser"]), \

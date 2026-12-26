@@ -31,8 +31,12 @@ def _gtimg_codes(codes: list[str]) -> str:
     """sh600519,sZ300750 -> q=sh600519,sz300750"""
     parts = []
     for c in codes:
-        prefix = "sh" if c.startswith(("6", "9")) else "sz"
-        parts.append(f"{prefix}{c}")
+        raw = str(c).strip().lower()
+        if raw.startswith(("sh", "sz", "bj")):
+            parts.append(raw)
+            continue
+        prefix = "sh" if raw.startswith(("6", "9")) else "sz"
+        parts.append(f"{prefix}{raw}")
     return ",".join(parts)
 
 

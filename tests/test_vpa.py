@@ -122,5 +122,26 @@ class TestAnalyzeFallback(unittest.TestCase):
             data.get_kline = orig
 
 
+class TestSignalZh(unittest.TestCase):
+
+    def test_labels(self):
+        from dragon_quant.vpa.types import signal_zh
+        self.assertEqual(signal_zh(SIGNAL_BULLISH), "偏多")
+        self.assertEqual(signal_zh(SIGNAL_BEARISH), "偏空")
+        self.assertEqual(signal_zh(SIGNAL_NEUTRAL), "中性")
+
+    def test_render_uses_chinese_signal(self):
+        from dragon_quant.vpa.report import render
+        from dragon_quant.vpa.types import VPAReport
+        report = VPAReport(
+            code="600172", source="xueqiu", health_score=58,
+            signal=SIGNAL_NEUTRAL, summary="观察",
+            factors=[FactorResult("a", "量额灵敏度", SIGNAL_NEUTRAL, 50, "暂不适用")],
+        )
+        text = render(report)
+        self.assertIn("中性", text)
+        self.assertNotIn("neutral", text)
+
+
 if __name__ == "__main__":
     unittest.main()

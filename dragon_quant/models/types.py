@@ -91,3 +91,20 @@ class ScoreResult:
     score: float            # 0-100
     weight: float           # 权重
     details: dict = field(default_factory=dict)  # 子维度得分明细
+
+
+@dataclass
+class MarketPeer:
+    """当日全市场一只涨停股 —— `leadership.s_pct` 的 peer 池元素。
+
+    放在这里而非 `peers.py`，是为了让 `cache.data_cache` 的类型注册表能直接引用
+    （`peers.py` 需要导入 `DataCache`，模块级互导会成环）。
+    """
+    code: str
+    name: str = ""
+    sector: str = ""                    # 涨停池行业标签（可能是截断的申万二级名）
+    board_count: int = 1                # 连板数
+    fived_pct: Optional[float] = None   # 5 日涨幅 %（腾讯 gtimg f[63]）
+    first_seal: str = ""                # 首封时刻 hhmmss
+    turnover: Optional[float] = None
+    seal_fund: Optional[float] = None

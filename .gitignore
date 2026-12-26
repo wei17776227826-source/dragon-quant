@@ -26,6 +26,13 @@ logs/
 !.trae/skills/
 .trae/skills/*
 !.trae/skills/codemap/
+!.trae/skills/dragon-quant/
+
+# DSH（DeepSeek Harness）项目 skill：与 .trae/skills/dragon-quant/ 内容保持一致
+.dsh/*
+!.dsh/skills/
+.dsh/skills/*
+!.dsh/skills/dragon-quant/
 
 # 雪球 Cookie 缓存
 ~/.lsa_xq_cookies
@@ -36,3 +43,7 @@ logs/
 
 # 含敏感 Cookie 的接口参考（ut/ct 鉴权字段）
 dragon_quant/providers/east_money.md
+
+# 发布令牌（敏感，勿提交）
+publish_token.enc
+encrypt_token.sh

@@ -223,6 +223,26 @@ def _score_one(cand: Candidate, cache: DataCache,
     }
 
 
+def _load_market_peers(cache, trade_date: str, logger=None,
+                       verbose: bool = True) -> list:
+    """拉取并注入全市场同行业涨停 peer 池（失败即降级，不阻断扫榜）。"""
+    try:
+        from dragon_quant import peers as peers_mod
+
+        pool = peers_mod.load_or_build(cache, trade_date, logger=logger)
+    except Exception as e:
+        print(f"  ⚠️ 全市场 peer 池不可用，leadership 退回候选池口径: {e}",
+              file=sys.stderr)
+        return []
+    if not pool:
+        if verbose:
+            print("  ℹ️ 全市场 peer 池为空（该日涨停池不可得），"
+                  "leadership 退回候选池口径")
+        return []
+    cache.set(peers_mod.PEER_POOL_KEY, pool)
+    return pool
+
+
 def _print_cached_output(output_data: dict, top_n: int):
     """打印来自 raw_output 的缓存结果"""
     print(f"\n{'═'*56}")
@@ -609,6 +629,14 @@ def scan(top_n: int = 5, candidates_n: int = 5, workers: int = 2,
     sector_name_map = {s.code: s.name for s in all_sectors}
     cache.set("__meta__:sector_name_map", sector_name_map)
 
+    # 全市场同行业涨停 peer 池 —— leadership.s_pct 的样本来源。
+    # 旧口径取候选池（每天 top-N 约 5 只），按行业分组后中位仅 1 只
+    # → desc_rank_score 返回 0 → 该子分恒为 0。改用全市场涨停股后
+    # 「有 peer 可排名」的样本占比 8% → 64%（详见 dragon_quant/peers.py）。
+    # 取不到（如超出东财涨停池约 15 个交易日的历史深度）就降级回候选池口径，
+    # 不阻断扫榜。
+    _load_market_peers(cache, trade_date, logger=logger, verbose=verbose)
+
     # 用全候选池做板块内对比（连板/涨幅分位、封板池）。
     peer_pool = candidate_pool
     results = []
@@ -718,13 +746,18 @@ def scan(top_n: int = 5, candidates_n: int = 5, workers: int = 2,
                 print(f"  ⚠️ 日志持久化失败: {e}", file=sys.stderr)
             output["log_count"] = len(logger.to_dicts())
 
-        # 报告文本
+        # 报告文本（Windows 默认 GBK 无法写入 emoji，必须 utf-8）
         report_path = RESULTS_DIR / f"scan_report_{source}_{timestamp}.txt"
-        with open(report_path, "w") as f:
-            f.write(reporter.build_summary_report(display_list))
-            f.write("\n\n")
-            f.write(output["report_text"])
-        output["report_path"] = str(report_path)
+        try:
+            with open(report_path, "w", encoding="utf-8") as f:
+                f.write(reporter.build_summary_report(display_list))
+                f.write("\n\n")
+                f.write(output["report_text"])
+            output["report_path"] = str(report_path)
+        except Exception as e:
+            if verbose:
+                print(f"  ⚠️ 报告写入失败: {e}", file=sys.stderr)
+            output["report_path"] = ""
 
         # SQLite 持久化
         scan_date = timestamp[:8]
@@ -808,7 +841,7 @@ def scan(top_n: int = 5, candidates_n: int = 5, workers: int = 2,
             if verbose:
                 print(f"  ⚠️ SQLite 持久化失败: {e}", file=sys.stderr)
 
-        if verbose:
+        if verbose and output.get("report_path"):
             print(f" 报告已保存: {report_path}")
 
     return output

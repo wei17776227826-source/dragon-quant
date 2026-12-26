@@ -62,6 +62,43 @@ scorers.aggregator.evaluate(code, cache, ...)     scorers/aggregator.py
 | 个股当日1分K | 全候选(封板池) | `kline:1min:{}` |
 | 批量行情(含盘口) | 同花顺成分股去重后最多200只 | `quotes:batch` |
 
+### 核心反抽（扫榜 · 第四个页签 · GET /api/reversal）
+
+```
+web_ui api: GET /api/reversal?mode=prev_close|live&force=1&limit=40
+  → reversal_scan.collect(force, limit, mode)
+      ├ fetch_pool()                东财60日涨幅榜 → 近5日涨停池 → 新浪涨幅榜（三级回落，degraded）
+      ├ fetch_daily_bars(code)      东财(前复权 fqt=1) → 腾讯 qfq → 雪球（三级回落）
+      ├ drop_partial_bar(bars)      盘中丢今日未完成 bar（prev_close 口径）
+      ├ score_stock()               100 分：核心40 + 到位30 + 空间15 + 背离15
+      │    └ reversal_indicators.tech_profile(bars, supports)
+      │         ├ rsi_series / rsi_value        Wilder(14)，横盘=50
+      │         ├ macd_state()                  金叉/死叉第几天、零轴、柱体放大
+      │         ├ ma_alignment()                bull / bear / tangled
+      │         ├ detect_gaps()                 回看90根，标记**是否已回补**
+      │         └ swing_levels()                左右各2根唯一枢轴 → 支撑/压力
+      ├ build_plan()                买点轴±2% / 止损−3% / 前高目标 / 盈亏比
+      ├ gate_by_news()              消息面闸门（偏负面→不做，未来事件→等事件）
+      ├ gate_by_global()            外围闸门（热/暖/中性执行10%，冷/冰减半）
+      └ apply_tech_gate()           技术面闸门（**只降级不升级**）
+           overbought / dead_cross / gap_pressure / bear_ma
+```
+
+> ⚠️ 指标模块全部是**纯函数**、日K **从旧到新**；stock-analysis 技能脚本的 `historical` 是新→旧，下标方向不能照抄。
+> 技术面**不进 100 分**，只下调 `plan.today_action`，保证原有买点结论不被指标翻来翻去。
+
+### 盘中买入监测（H5 开关驱动）
+```
+web_ui api: POST /api/monitor/start  → jobs.MonitorRunner（守护线程）→ monitor.IntradayBuyMonitor
+      ├ db.get_dragons(trade_date) 过滤 is_true_dragon
+      ├ 腾讯 get_quote(指数) → market temperature
+      ├ 腾讯 batch_get_quotes(真龙) → 买入触发判断
+      ├ 同花顺 get_sector_ranking → 板块强度
+      └ SSE tick → 前端表格/页内提示 + Save/buy_signals_YYYY.M.D.txt
+```
+
+> 开关默认关闭；`/api/monitor/stop` 会设置 `threading.Event` 停止轮询，不产生行情请求。
+
 ---
 
 ## 二、任务导航（「改 X 看哪些文件」）
@@ -78,6 +115,7 @@ scorers.aggregator.evaluate(code, cache, ...)     scorers/aggregator.py
 | 改龙头入库/source 路由 | `orchestrator.py` Phase F + `db.save_dragons` | 新扫描固定 `source="v2"`，不要改表名以免破坏历史 v2 数据 |
 | 加 CLI 命令 | `cli.py` parser + dispatch + `_cmd_*` | 同步 AGENTS.md/README.md |
 | 改回测逻辑 | `review.py` | 默认读写 `dragons_v2` pending；写 review 字段 + vpa |
+| 改盘中买入策略/市场温度 | `monitor.py` | H5 开关在 `POST /api/monitor/start|stop`；默认关闭，竞价 5 秒/连续竞价 300 秒 |
 | 改板块黑名单 | `storage/db.py`(表) + `cli.py`(blacklist 命令) | Phase A `_sector_ok` 消费 |
 
 ---

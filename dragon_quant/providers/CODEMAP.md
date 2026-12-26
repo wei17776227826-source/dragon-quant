@@ -14,7 +14,8 @@
 | 个股日K | **xueqiu** | `xueqiu.py:110 get_kline` |
 | 个股当日1分K | **xueqiu** | `xueqiu.py:160 get_minute_kline` |
 | 批量行情+收盘盘口 | **tencent** | `tencent.py:114 batch_get_quotes` |
-| 板块数据(备用) | eastmoney | `eastmoney.py:347` 默认不参与扫描 |
+| 个股日K/分时/行情(可选) | eastmoney | `eastmoney.py` `get_kline`/`get_minute_kline`/`get_quote`，扫榜默认不用 |
+| 板块数据(备用) | eastmoney | `get_sector_*` 默认不参与扫描 |
 
 ## 各 provider 要点
 
@@ -32,8 +33,12 @@
 - `batch_get_quotes`(:114) gtimg 批量行情；含**收盘盘口** `bid1_price`(f[9])/`bid1_volume`(f[10],手)/`ask1_volume`(f[20])
 - 封单量 = `bid1_volume`，与成交量 `volume`(f[36]) 同为「手」
 
-### EastMoneyProvider (`eastmoney.py:347`) — 保留备用
-- curl + DoH 多 CDN 节点轮询，全节点失败抛 `EastMoneyAllNodesDown`(:55)；默认不参与扫描
+### EastMoneyProvider (`eastmoney.py`) — 个股可选源 + 板块备用
+- curl + DoH 多 CDN 节点轮询，全节点失败抛 `EastMoneyAllNodesDown`
+- 个股：`get_kline`(klt=101) / `get_5min_kline`(klt=5) / `get_minute_kline`(klt=1) / `get_quote`
+- secid：沪市 `1.{code}`，深市/北交所 `0.{code}`；个股 K 线成交量手→股（×100）对齐雪球
+- Cookie 可选：无 Cookie 先直连，被 WAF 再补 `eastmoney` / `eastmoney_his`
+- 扫榜主流程仍用同花顺+雪球+腾讯，东财经 `--source eastmoney` / 网页版数据查询页选用
 
 ### 基础设施
 - `base.py:11 StockProvider`：抽象接口；新增板块 K 线方法用默认 `NotImplementedError`(`:51/:55`)，**非 `@abstractmethod`**（否则 4 个 provider 实例化即崩）

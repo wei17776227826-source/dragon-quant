@@ -68,6 +68,8 @@ class TestReviewDragon(unittest.TestCase):
         self.assertAlmostEqual(result["max_return_5d"], expected_return, places=1)
         self.assertAlmostEqual(result["max_drawdown_5d"], expected_drawdown, places=1)
         self.assertEqual(result["max_return_hold_days"], 3)
+        self.assertEqual(result["sell_date"], "2026-05-25")
+        self.assertEqual(result["sell_price"], 16.0)
 
     def test_review_buy_date_filter_5_days(self):
         """只用买入后 5 个交易日，不会多用"""

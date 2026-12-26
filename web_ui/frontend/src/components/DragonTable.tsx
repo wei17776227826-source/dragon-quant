@@ -10,7 +10,7 @@ import {
 } from "@mantine/core";
 import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import type { Dragon } from "../api";
-import { fmtNum, fmtPct, pnlColor, statusMeta } from "../utils";
+import { fmtCnDate, fmtNum, fmtPct, pnlColor, statusMeta } from "../utils";
 
 interface SortState {
   by: keyof Dragon;
@@ -29,12 +29,14 @@ const COLUMNS: Col[] = [
   { key: "name", label: "名称", sortable: true },
   { key: "trade_date", label: "入选日", sortable: true },
   { key: "buy_date", label: "买入日", sortable: true },
+  { key: "sell_date", label: "卖出日", sortable: true },
   { key: "rank", label: "排名", sortable: true },
   { key: "composite_score", label: "综合分", sortable: true },
   { key: "is_true_dragon", label: "真龙" },
   { key: "board_count", label: "连板", sortable: true },
   { key: "concepts", label: "概念" },
   { key: "buy_price", label: "买入价", sortable: true },
+  { key: "sell_price", label: "卖出价", sortable: true },
   { key: "max_return_5d", label: "最大收益%", sortable: true },
   { key: "max_drawdown_5d", label: "最大回撤%", sortable: true },
   { key: "max_return_hold_days", label: "持有天", sortable: true },
@@ -96,8 +98,9 @@ export function DragonTable({
         </Table.Td>
         <Table.Td>{r.code}</Table.Td>
         <Table.Td>{r.name}</Table.Td>
-        <Table.Td>{r.trade_date}</Table.Td>
-        <Table.Td>{r.buy_date || "—"}</Table.Td>
+        <Table.Td>{fmtCnDate(r.trade_date)}</Table.Td>
+        <Table.Td>{fmtCnDate(r.buy_date)}</Table.Td>
+        <Table.Td>{fmtCnDate(r.sell_date)}</Table.Td>
         <Table.Td>{r.rank ?? "—"}</Table.Td>
         <Table.Td fw={600}>{fmtNum(r.composite_score, 1)}</Table.Td>
         <Table.Td>
@@ -116,6 +119,7 @@ export function DragonTable({
         <Table.Td>{r.board_count ?? "—"}</Table.Td>
         <Table.Td>{(r.concepts || []).slice(0, 3).join(" · ")}</Table.Td>
         <Table.Td>{fmtNum(r.buy_price)}</Table.Td>
+        <Table.Td>{fmtNum(r.sell_price)}</Table.Td>
         <Table.Td c={pnlColor(r.max_return_5d)}>{fmtPct(r.max_return_5d)}</Table.Td>
         <Table.Td c={pnlColor(r.max_drawdown_5d)}>{fmtPct(r.max_drawdown_5d)}</Table.Td>
         <Table.Td>{r.max_return_hold_days ?? "—"}</Table.Td>
@@ -130,7 +134,7 @@ export function DragonTable({
 
   return (
     <Paper withBorder radius="md" style={{ overflow: "hidden" }}>
-      <Table.ScrollContainer minWidth={1100}>
+      <Table.ScrollContainer minWidth={1250}>
         <Table highlightOnHover stickyHeader verticalSpacing="xs">
           <Table.Thead>
             <Table.Tr>{COLUMNS.map(renderHeader)}</Table.Tr>

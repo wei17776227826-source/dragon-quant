@@ -265,6 +265,9 @@ def _cmd_review(args):
         force=args.force,
         verbose=True,
         source=args.source,
+        exit_mode=args.exit,
+        hold_days=args.hold,
+        entry_price=args.entry,
     )
 
     # --ui: 回测后启动 UI
@@ -277,6 +280,20 @@ def _cmd_review_ui(args):
     from web_ui.server import start_server
     start_server(port=args.port, open_browser=not args.no_browser,
                  default_source=getattr(args, "source", "v2"))
+
+
+def _cmd_web(args):
+    """启动 H5 服务（浏览器访问；--lan 时局域网手机/平板也能开）"""
+    from web_ui.server import start_server
+
+    host = "0.0.0.0" if args.lan else "127.0.0.1"
+    start_server(
+        port=args.port,
+        open_browser=not args.no_browser,
+        default_source="v2",
+        host=host,
+        token=args.token,
+    )
 
 
 def _cmd_vpa(args):
@@ -401,6 +418,7 @@ def main():
   dragon-quant scan --top 25 --candidates 5 --workers 2
   dragon-quant data kline --code 600172 --days 20
   dragon-quant review --ui-only --source v2
+  dragon-quant web --lan
 
 Use \"dragon-quant <command> -h\" for command-specific help.
 """,
@@ -486,26 +504,26 @@ Use \"dragon-quant <command> -h\" for command-specific help.
 
     kline_p = data_subs.add_parser("kline", help="个股日K线", usage="dragon-quant data kline --code CODE [options]")
     kline_p.add_argument("--code", required=True, help="股票代码")
-    kline_p.add_argument("--source", default="xueqiu", choices=["xueqiu", "tencent"],
+    kline_p.add_argument("--source", default="xueqiu", choices=["xueqiu", "tencent", "eastmoney"],
                          help="数据源 (默认 xueqiu)")
     kline_p.add_argument("--days", type=int, default=20, help="拉取日K线根数 (默认20)")
 
     min_p = data_subs.add_parser("minute", help="个股1分钟K线（分时）",
                                  usage="dragon-quant data minute --code CODE [options]")
     min_p.add_argument("--code", required=True, help="股票代码")
-    min_p.add_argument("--source", default="xueqiu", choices=["xueqiu", "tencent"],
+    min_p.add_argument("--source", default="xueqiu", choices=["xueqiu", "tencent", "eastmoney"],
                        help="数据源 (默认 xueqiu)")
 
     quote_p = data_subs.add_parser("quote", help="个股实时行情",
                                    usage="dragon-quant data quote --code CODE [options]")
     quote_p.add_argument("--code", required=True, help="股票代码")
-    quote_p.add_argument("--source", default="tencent", choices=["tencent", "xueqiu"],
+    quote_p.add_argument("--source", default="tencent", choices=["tencent", "xueqiu", "eastmoney"],
                          help="数据源 (默认 tencent)")
 
     bq_p = data_subs.add_parser("batch-quote", help="批量实时行情",
                                 usage="dragon-quant data batch-quote --codes CODES [options]")
     bq_p.add_argument("--codes", required=True, help="股票代码，逗号分隔")
-    bq_p.add_argument("--source", default="tencent", choices=["tencent", "xueqiu"],
+    bq_p.add_argument("--source", default="tencent", choices=["tencent", "xueqiu", "eastmoney"],
                       help="数据源 (默认 tencent)")
 
     data_subs.add_parser("cookie-status", help="查看 Cookie 状态",
@@ -566,6 +584,16 @@ Use \"dragon-quant <command> -h\" for command-specific help.
     rev_p.add_argument("--ui-only", action="store_true", help="仅启动 Web UI（不执行回测）")
     rev_p.add_argument("--port", type=int, default=8765, help="Web UI 端口 (默认 8765)")
     rev_p.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
+    rev_p.add_argument(
+        "--exit", default="peak",
+        choices=["peak", "open_to_open", "open_to_close"],
+        help="卖出口径：peak=理论最优(默认,不可实现) / open_to_open=持有N日后开盘卖 "
+             "/ open_to_close=持有N日后收盘卖")
+    rev_p.add_argument("--hold", type=int, default=2,
+                       help="可执行口径下持有的交易日数 (默认2；实测第3日 "
+                            "alpha 转负，见 review/评分有效性分析-第三轮)")
+    rev_p.add_argument("--entry", default="open", choices=["open", "close"],
+                       help="可执行口径下买入价：open=开盘(默认) / close=收盘")
 
     # vpa 子命令
     vpa_p = sub.add_parser(
@@ -580,7 +608,7 @@ Use \"dragon-quant <command> -h\" for command-specific help.
 """,
     )
     vpa_p.add_argument("--code", required=True, help="股票代码，如 600519")
-    vpa_p.add_argument("--source", default="xueqiu", choices=["xueqiu", "tencent"])
+    vpa_p.add_argument("--source", default="xueqiu", choices=["xueqiu", "tencent", "eastmoney"])
     vpa_p.add_argument("--days", type=int, default=60, help="拉取日K线根数 (默认60)")
     vpa_p.add_argument("--no-save", action="store_true", help="不写入数据库")
 
@@ -612,6 +640,27 @@ Use \"dragon-quant <command> -h\" for command-specific help.
     clear_p.add_argument("--logs", action="store_true", help="清理日志")
     clear_p.add_argument("--days", type=int, default=None, help="保留最近N天")
 
+    # web 子命令（H5：浏览器访问，--lan 时局域网可访问）
+    # ⚠️ 桌面 Tk 版（`gui` 子命令 + `dragon-quant-gui` 入口点）已删除，不要再加回来。
+    web_p = sub.add_parser(
+        "web",
+        help="启动 H5 网页界面（浏览器访问）",
+        usage="dragon-quant web [options]",
+        description="启动网页界面，扫榜/回测/查询/日志/存储/黑名单均可操作。",
+        epilog="""Examples:
+  dragon-quant web                    # 仅本机浏览器访问
+  dragon-quant web --lan              # 局域网手机/平板也能开（自动生成令牌）
+  dragon-quant web --lan --port 8765 --token mysecret
+  dragon-quant web --no-browser
+""",
+    )
+    web_p.add_argument("--port", type=int, default=8765, help="监听端口 (默认 8765)")
+    web_p.add_argument("--lan", action="store_true",
+                       help="绑定 0.0.0.0，局域网内手机/平板可访问（需令牌）")
+    web_p.add_argument("--token", default=None,
+                       help="访问令牌；--lan 且未提供时自动生成")
+    web_p.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
+
     argv = sys.argv[1:]
     if argv and argv[0] == "scan_v2":
         argv[0] = "scan"
@@ -631,6 +680,8 @@ Use \"dragon-quant <command> -h\" for command-specific help.
         _cmd_vpa(args)
     elif args.command == "blacklist":
         _cmd_blacklist(args)
+    elif args.command == "web":
+        _cmd_web(args)
 
     else:
         parser.print_help()

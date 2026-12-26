@@ -79,7 +79,8 @@ export function FilterBar({ filters, count, onChange, onSearch }: Props) {
     </Field>
   );
 
-  // 日期字段：与后端约定 YYYY-MM-DD 字符串
+  // 日期字段：与后端约定 YYYY-MM-DD 字符串；**显示用中文**（2026年9月17日），
+  // 提交给后端的仍是 ISO 格式，两者互不影响。
   const dateInput = (
     key: "date_from" | "date_to",
     label: string,
@@ -91,10 +92,11 @@ export function FilterBar({ filters, count, onChange, onSearch }: Props) {
       <Field label={label}>
         <DatePickerInput
           placeholder={placeholder}
-          w={150}
+          w={160}
           size="xs"
           clearable
-          valueFormat="YYYY-MM-DD"
+          // 中文显示；`valueFormat` 只影响输入框里的文本，onChange 仍给 Date 对象
+          valueFormat="YYYY年M月D日"
           value={value}
           onChange={(d) =>
             onChange({ [key]: d ? dayjs(d).format("YYYY-MM-DD") : "" })

@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from dragon_quant.vpa.types import (
-    VPAReport, SIGNAL_BULLISH, SIGNAL_BEARISH,
+    VPAReport, SIGNAL_BULLISH, SIGNAL_BEARISH, signal_zh,
 )
 
 _SIGNAL_ICON = {
@@ -45,12 +45,14 @@ def render(report: VPAReport) -> str:
     # 头部：代码 - 综合健康度 - 分级 - 信号
     header = (f"量价分析 {report.code} — "
               f"{report.health_score:.1f}分-{_grade(report.health_score)}-"
-              f"{_icon(report.signal)} {report.summary}")
+              f"{_icon(report.signal)}{signal_zh(report.signal)} {report.summary}")
     lines.append(header)
     lines.append("═" * 60)
 
     for r in report.factors:
-        lines.append(f"- {_icon(r.signal)} {r.title}({r.score:.0f}): {r.note}")
+        lines.append(
+            f"- {_icon(r.signal)}{signal_zh(r.signal)} {r.title}({r.score:.0f}): {r.note}"
+        )
         for ev in r.evidence:
             lines.append(f"    - {ev}")
 
@@ -65,7 +67,8 @@ def render_line(report: VPAReport) -> str:
     for r in report.factors:
         mark = "✓" if r.signal == SIGNAL_BULLISH else ("✗" if r.signal == SIGNAL_BEARISH else "·")
         tags.append(f"{r.title}{mark}")
-    return f"   量价: {_icon(report.signal)} {report.summary}  " + " ".join(tags)
+    return (f"   量价: {_icon(report.signal)}{signal_zh(report.signal)} "
+            f"{report.summary}  " + " ".join(tags))
 
 
 def render_block(report: VPAReport, indent: str = "   ") -> str:
@@ -77,9 +80,12 @@ def render_block(report: VPAReport, indent: str = "   ") -> str:
         return f"{indent}量价: ⚠️ {report.summary}"
 
     lines = [f"{indent}量价 {report.health_score:.0f}分-{_grade(report.health_score)}-"
-             f"{_icon(report.signal)} {report.summary}"]
+             f"{_icon(report.signal)}{signal_zh(report.signal)} {report.summary}"]
     for r in report.factors:
-        lines.append(f"{indent}  - {_icon(r.signal)} {r.title}({r.score:.0f}): {r.note}")
+        lines.append(
+            f"{indent}  - {_icon(r.signal)}{signal_zh(r.signal)} "
+            f"{r.title}({r.score:.0f}): {r.note}"
+        )
         for ev in r.evidence:
             lines.append(f"{indent}      · {ev}")
     return "\n".join(lines)

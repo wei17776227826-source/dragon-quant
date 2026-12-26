@@ -19,7 +19,9 @@ from dataclasses import fields, MISSING
 from pathlib import Path
 from typing import Any, Optional
 
-from dragon_quant.models.types import KBar, StockInfo, Quote, SectorPerformance
+from dragon_quant.models.types import (
+    KBar, MarketPeer, Quote, SectorPerformance, StockInfo,
+)
 
 
 def _today_end() -> int:
@@ -39,6 +41,9 @@ _TYPE_REGISTRY: list[tuple[str, type, bool]] = sorted(
         ("kline:day:", KBar, True),
         ("quotes:batch", Quote, True),
         ("sector:ranking", SectorPerformance, True),
+        # 全市场同行业涨停 peer 池（leadership.s_pct 的样本来源）。
+        # key 字面量需与 peers.PEER_POOL_KEY 一致（一致性由 tests/test_peers.py 守）。
+        ("__meta__:market_peers", MarketPeer, True),
     ],
     key=lambda x: len(x[0]),
     reverse=True,
@@ -166,10 +171,12 @@ class DataCache:
     def invalidate(self, key: str):
         with self._lock:
             self._mem.pop(key, None)
-        if self._cache_dir:
-            p = self._cache_dir / f"{key}.json"
-            if p.exists():
-                p.unlink()
+        for p in (self._cache_file(key), self._legacy_cache_file(key)):
+            try:
+                if p and p.exists():
+                    p.unlink()
+            except OSError:
+                pass
 
     def clear_expired(self):
         now = time.time()
@@ -198,26 +205,52 @@ class DataCache:
 
     # ─── 本地持久化 ───
 
-    def _persist(self, key: str, data: Any):
+    def _cache_file(self, key: str) -> Optional[Path]:
         if not self._cache_dir:
+            return None
+        return self._cache_dir / f"{self._safe_name(key)}.json"
+
+    def _legacy_cache_file(self, key: str) -> Optional[Path]:
+        """旧版直接用 key 当文件名（含冒号，仅非 Windows 历史文件）。"""
+        if not self._cache_dir:
+            return None
+        raw = self._cache_dir / f"{key}.json"
+        safe = self._cache_file(key)
+        if safe is not None and raw == safe:
+            return None
+        return raw
+
+    def _persist(self, key: str, data: Any):
+        p = self._cache_file(key)
+        if p is None:
             return
-        self._cache_dir.mkdir(parents=True, exist_ok=True)
+        p.parent.mkdir(parents=True, exist_ok=True)
         try:
             safe = _to_json_safe(data)
-            with open(self._cache_dir / f"{key}.json", "w") as f:
+            with open(p, "w", encoding="utf-8") as f:
                 json.dump({"data": safe, "ts": time.time()}, f, ensure_ascii=False)
         except Exception as e:
             print(f"  ⚠️ 缓存持久化失败 {key}: {e}", file=sys.stderr)
 
     def load_persisted(self, key: str, max_age: int = 86400) -> Optional[Any]:
         """从本地文件恢复缓存"""
-        if not self._cache_dir:
-            return None
-        p = self._cache_dir / f"{key}.json"
-        if not p.exists():
+        p = self._cache_file(key)
+        if p is None:
             return None
         try:
-            with open(p) as f:
+            found = p.exists()
+        except OSError:
+            found = False
+        if not found:
+            legacy = self._legacy_cache_file(key)
+            try:
+                p = legacy if legacy and legacy.exists() else None
+            except OSError:
+                p = None
+        if p is None:
+            return None
+        try:
+            with open(p, encoding="utf-8") as f:
                 blob = json.load(f)
             age = time.time() - blob.get("ts", 0)
             if age > max_age:
@@ -257,7 +290,7 @@ class DataCache:
             p.parent.mkdir(parents=True, exist_ok=True)
             safe = _to_json_safe(data)
             tmp = p.with_name(f"{p.stem}.{uuid.uuid4().hex}.tmp")
-            with open(tmp, "w") as f:
+            with open(tmp, "w", encoding="utf-8") as f:
                 json.dump({"data": safe, "ts": time.time()}, f, ensure_ascii=False)
             os.replace(tmp, p)
         except Exception as e:
@@ -273,7 +306,7 @@ class DataCache:
         if p is None or not p.exists():
             return None
         try:
-            with open(p) as f:
+            with open(p, encoding="utf-8") as f:
                 blob = json.load(f)
             restored = _deserialize(key, blob.get("data"))
         except Exception:

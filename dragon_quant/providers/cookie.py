@@ -74,6 +74,78 @@ def get_em_his() -> str:
 def get_xq() -> str:
     return XQ_FILE.read_text().strip() if XQ_FILE.exists() else ""
 
+# ─── 粘贴解析 ───
+# 桌面 Tk 版删除后，这份解析逻辑由 H5（`web_ui/api.py` 的 POST /api/cookie/paste）
+# 与 CLI 共用 —— **纯文本函数，不碰磁盘、不依赖 Tk**，所以放在这里而不是 web_ui 里。
+
+# 浏览器 Cookie 导出表里属于雪球/东财的键名（域名列不可靠时的兜底白名单）
+_XQ_COOKIE_KEYS = {
+    "u", "cookiesu", "device_id", "remember", "is_overseas",
+    "xq_a_token", "xq_r_token", "xq_id_token", "xq_is_login", "xqat",
+    "acw_tc", "ssxmod_itna", "ssxmod_itna2",
+}
+
+_EM_COOKIE_KEYS = {
+    "qgqp_b_id", "st_si", "st_sn", "st_pvi", "st_sp", "st_inirUrl",
+    "st_psi", "st_asi", "HAList", "em_hq_fls", "websitepcc",
+    "fullscreengg", "nid", "quote_lt", "cowCookie", "wap_gguest",
+    "acw_tc", "cdn_sec_tc",
+}
+
+
+def parse_cookie_paste(raw: str, source: str = "xueqiu") -> str:
+    """把浏览器 Cookie 表或 Header 字符串整理成程序可保存的格式。
+
+    Args:
+        raw: 两种形态都认 —— ① `name=value; name2=value2` 的 Header 串；
+            ② 从浏览器 DevTools 直接复制的表格（TAB 分隔：name/value/domain/...）。
+        source: `xueqiu`（默认）或 `eastmoney`，决定表格形态保留哪些域/键。
+
+    Returns:
+        `name=value; name2=value2`；空输入返回空串。
+    """
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    if "\t" not in text and "=" in text:
+        return "; ".join(
+            p.strip() for p in text.replace("\n", ";").split(";")
+            if p.strip() and "=" in p
+        )
+
+    parts = []
+    seen = set()
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or "\t" not in line:
+            continue
+        cols = line.split("\t")
+        name = cols[0].strip()
+        value = cols[1].strip() if len(cols) > 1 else ""
+        domain = cols[2].strip().lower() if len(cols) > 2 else ""
+        if not name or not value:
+            continue
+        if "baidu" in domain:
+            continue
+        if source == "eastmoney":
+            keep = "eastmoney" in domain or name in _EM_COOKIE_KEYS
+        else:
+            keep = (
+                "xueqiu" in domain
+                or name.startswith("xq")
+                or name in _XQ_COOKIE_KEYS
+                or name.startswith(".")
+                or name.startswith("humbcache")
+                or name.startswith("Hm_")
+                or name == "HMACCOUNT"
+            )
+        if not keep or name in seen:
+            continue
+        seen.add(name)
+        parts.append(f"{name}={value}")
+    return "; ".join(parts)
+
+
 # ─── 浏览器自动获取 ───
 
 # 隐藏自动化特征（降低被风控触发验证的概率）
@@ -229,9 +301,9 @@ def _browser_cookies(url: str, probe_url: str,
                         cmd += ["-H", f"{hk}: {hv}"]
                     cmd.append(probe_url)
                     r = subprocess.run(
-                        cmd, capture_output=True, text=True, timeout=12,
+                        cmd, capture_output=True, timeout=12,
                     )
-                    text = r.stdout or ""
+                    text = (r.stdout or b"").decode("utf-8", errors="replace")
                     if '"data":' in text and '"rc":0' in text:
                         success = True
                         break

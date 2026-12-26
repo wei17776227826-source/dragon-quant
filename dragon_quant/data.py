@@ -123,7 +123,7 @@ def get_kline(code: str, source: str = "xueqiu", days: int = 20) -> list[KBar]:
 
     Args:
         code: 股票代码，如 "600172"
-        source: 数据源，xueqiu=雪球, tencent=腾讯
+        source: 数据源，xueqiu=雪球, tencent=腾讯, eastmoney=东财
         days: 天数
     Returns:
         list[KBar] 日K线数据
@@ -138,7 +138,7 @@ def get_minute_kline(code: str, source: str = "xueqiu") -> list[KBar]:
 
     Args:
         code: 股票代码
-        source: 数据源，xueqiu 或 tencent
+        source: 数据源，xueqiu / tencent / eastmoney
     """
     providers = _get_providers()
     p = providers.get(source, providers["xueqiu"])
@@ -153,7 +153,7 @@ def get_quote(code: str, source: str = "tencent") -> Optional[Quote]:
 
     Args:
         code: 股票代码
-        source: 数据源，tencent=腾讯（推荐）, xueqiu=雪球
+        source: 数据源，tencent=腾讯（推荐）, xueqiu=雪球, eastmoney=东财
     Returns:
         Quote 或 None（获取失败时）
     """
@@ -190,15 +190,18 @@ def cookie_status() -> dict:
     Returns:
         {
             "eastmoney": {"ok": True, "length": 1234},
+            "eastmoney_his": {"ok": True, "length": 800},
             "xueqiu": {"ok": False, "length": 0},
         }
     """
-    from dragon_quant.providers.cookie import get_em, get_xq
+    from dragon_quant.providers.cookie import get_em, get_em_his, get_xq
 
     em = get_em()
+    em_his = get_em_his()
     xq = get_xq()
     return {
         "eastmoney": {"ok": bool(em), "length": len(em)},
+        "eastmoney_his": {"ok": bool(em_his), "length": len(em_his)},
         "xueqiu": {"ok": bool(xq), "length": len(xq)},
     }
 

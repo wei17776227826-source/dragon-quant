@@ -7,7 +7,9 @@ import time
 import unittest
 
 from dragon_quant.cache.data_cache import DataCache
-from dragon_quant.models.types import KBar, Quote, StockInfo, Candidate
+from dragon_quant.models.types import (
+    KBar, MarketPeer, Quote, StockInfo, Candidate)
+from dragon_quant.peers import PEER_POOL_KEY
 from dragon_quant.scorers import evaluate, rank_verdicts
 from dragon_quant.scorers import registry as R
 from dragon_quant.scorers.base import (
@@ -87,9 +89,11 @@ class TestLeadership(unittest.TestCase):
                           board_count=1, fived_pct=15.0, primary_sector="BK1")]
         r = leadership.score("600001", self.cache, primary_sector="BK1",
                              candidate_pool=pool)
-        # 板块最高连板(100) + 涨幅居首；样本=候选池2只 → 涨幅分位 50 → 综合 75
-        self.assertEqual(r.score, 75.0)
+        # 板块最高连板(s_board=100) + 涨幅居首(样本2只→分位50)
+        # 权重 30/70 → 100*0.3 + 50*0.7 = 65
+        self.assertEqual(r.score, 65.0)
         self.assertEqual(r.details["s_board"], 100.0)
+        self.assertEqual(r.details["peer_source"], "candidate")
 
     def test_low_board_penalized(self):
         pool = [Candidate(code="600001", name="龙头", concepts=["BK1"],
@@ -100,6 +104,69 @@ class TestLeadership(unittest.TestCase):
                              candidate_pool=pool)
         # 低 4 板 → s_board=60；涨幅排名靠后 → 综合明显低于龙头
         self.assertLess(r.score, 70)
+        self.assertFalse(r.details["is_board_max"])
+        self.assertEqual(r.details["board_gap"], 4)
+
+    def test_market_peers_widen_pct_sample(self):
+        """注入全市场 peer 池后，s_pct 样本由候选池(2)扩到同行业(3)。"""
+        pool = [Candidate(code="600001", name="龙头", concepts=["BK1"],
+                          board_count=3, fived_pct=40.0, primary_sector="BK1"),
+                Candidate(code="600002", name="小弟", concepts=["BK1"],
+                          board_count=1, fived_pct=15.0, primary_sector="BK1")]
+        self.cache.set(PEER_POOL_KEY, [
+            MarketPeer(code="600001", name="龙头", sector="BK1",
+                       board_count=3, fived_pct=40.0),
+            MarketPeer(code="600002", name="小弟", sector="BK1",
+                       board_count=1, fived_pct=15.0),
+            MarketPeer(code="600003", name="三弟", sector="BK1",
+                       board_count=2, fived_pct=30.0),
+            MarketPeer(code="600004", name="别板块", sector="OTHER",
+                       board_count=9, fived_pct=99.0),
+        ])
+        r = leadership.score("600001", self.cache, primary_sector="BK1",
+                             candidate_pool=pool)
+        d = r.details
+        self.assertEqual(d["peer_source"], "market")
+        self.assertEqual(d["pct_n"], 3)          # 不含 OTHER 板块
+        self.assertEqual(d["pct_rank"], 1)
+        self.assertFalse(d["degraded"])
+        self.assertAlmostEqual(d["s_pct"], (1 - 1 / 3) * 100, places=2)
+        self.assertEqual(d["b_max"], 3)          # OTHER 的 9 板不计入
+
+    def test_pct_degraded_returns_neutral_not_zero(self):
+        """同行业只有自己 → 无法排名 → 中性分，不再平白给 0。"""
+        self.cache.set(PEER_POOL_KEY, [
+            MarketPeer(code="600001", name="独苗", sector="BK1",
+                       board_count=2, fived_pct=40.0),
+        ])
+        r = leadership.score("600001", self.cache, primary_sector="BK1",
+                             candidate_pool=[
+                                 Candidate(code="600001", name="独苗",
+                                           concepts=["BK1"], board_count=2,
+                                           fived_pct=40.0,
+                                           primary_sector="BK1")])
+        d = r.details
+        self.assertTrue(d["degraded"])
+        self.assertEqual(d["pct_n"], 1)
+        self.assertEqual(d["s_pct"], leadership.R.PCT_NEUTRAL)
+        self.assertIsNone(d["pct_rank"])
+        # s_board=100 且 s_pct=50 → 30 + 35 = 65（旧实现给 0 → 30，等于无故扣分）
+        self.assertEqual(r.score, 65.0)
+
+    def test_market_peer_without_fived_falls_back_to_neutral(self):
+        """peer 有票但都没有 5 日涨幅 → 样本不足 → 中性。"""
+        self.cache.set(PEER_POOL_KEY, [
+            MarketPeer(code="600002", name="乙", sector="BK1",
+                       board_count=1, fived_pct=None),
+        ])
+        r = leadership.score("600001", self.cache, primary_sector="BK1",
+                             candidate_pool=[
+                                 Candidate(code="600001", name="甲",
+                                           concepts=["BK1"], board_count=2,
+                                           fived_pct=40.0,
+                                           primary_sector="BK1")])
+        self.assertTrue(r.details["degraded"])
+        self.assertEqual(r.details["s_pct"], leadership.R.PCT_NEUTRAL)
 
 
 class TestLiquidityYizi(unittest.TestCase):

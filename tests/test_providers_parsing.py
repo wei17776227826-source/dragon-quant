@@ -2,10 +2,15 @@
 tests for provider pure functions:
   xueqiu:     _symbol, _parse_kline
   tencent:    _gtimg_codes, _parse_gtimg_quote
+  eastmoney:  _secid, _parse_kline_items, _parse_quote, _parse_jsonp
 """
+import time
 import unittest
 from dragon_quant.providers.xueqiu import _symbol, _parse_kline
 from dragon_quant.providers.tencent import _gtimg_codes, _parse_gtimg_quote
+from dragon_quant.providers.eastmoney import (
+    _secid, _parse_kline_items, _parse_quote, _parse_jsonp,
+)
 
 
 class TestXueqiuSymbol(unittest.TestCase):
@@ -70,6 +75,10 @@ class TestGtimgCodes(unittest.TestCase):
         result = _gtimg_codes(["688981"])
         self.assertEqual(result, "sh688981")
 
+    def test_prefixed_index(self):
+        result = _gtimg_codes(["sh000001", "sz399006"])
+        self.assertEqual(result, "sh000001,sz399006")
+
 
 class TestParseGtimgQuote(unittest.TestCase):
 
@@ -111,6 +120,90 @@ class TestParseGtimgQuote(unittest.TestCase):
         line = "~".join(fields)
         q = _parse_gtimg_quote(line)
         self.assertIsNone(q)
+
+
+class TestEastMoneySecid(unittest.TestCase):
+
+    def test_shanghai(self):
+        self.assertEqual(_secid("600519"), "1.600519")
+
+    def test_star(self):
+        self.assertEqual(_secid("688981"), "1.688981")
+
+    def test_shenzhen(self):
+        self.assertEqual(_secid("000001"), "0.000001")
+
+    def test_chinext(self):
+        self.assertEqual(_secid("300750"), "0.300750")
+
+    def test_bse(self):
+        self.assertEqual(_secid("830799"), "0.830799")
+        self.assertEqual(_secid("920001"), "0.920001")
+
+
+class TestEastMoneyParseKline(unittest.TestCase):
+
+    def test_daily_bar(self):
+        items = ["2026-08-20,10.0,10.5,11.0,9.5,1000,1000000,5.0,5.0,0.5,2.1"]
+        result = _parse_kline_items(items)
+        self.assertEqual(len(result), 1)
+        expected_ts = int(time.mktime(time.strptime("2026-08-20", "%Y-%m-%d"))) * 1000
+        self.assertEqual(result[0].timestamp, expected_ts)
+        self.assertEqual(result[0].open, 10.0)
+        self.assertEqual(result[0].close, 10.5)
+        self.assertEqual(result[0].pct, 5.0)
+        self.assertEqual(result[0].volume, 1000.0)
+
+    def test_minute_bar_and_volume_mult(self):
+        items = ["2026-08-20 09:35,10.0,10.5,11.0,9.5,1000,1000000,5.0,5.0,0.5,2.1"]
+        result = _parse_kline_items(items, volume_mult=100.0)
+        self.assertEqual(len(result), 1)
+        expected_ts = int(time.mktime(time.strptime("2026-08-20 09:35", "%Y-%m-%d %H:%M"))) * 1000
+        self.assertEqual(result[0].timestamp, expected_ts)
+        self.assertEqual(result[0].volume, 100000.0)
+
+    def test_short_line_skipped(self):
+        self.assertEqual(_parse_kline_items(["2026-08-20,10.0"]), [])
+
+
+class TestEastMoneyParseQuote(unittest.TestCase):
+
+    def test_valid(self):
+        q = _parse_quote({
+            "f57": "600519", "f58": "贵州茅台",
+            "f43": 1800.0, "f60": 1790.0, "f46": 1795.0,
+            "f44": 1810.0, "f45": 1785.0,
+            "f170": 0.56, "f169": 10.0,
+            "f168": 0.5, "f171": 1.4,
+            "f47": 10000, "f48": 1800000000,
+            "f116": 2e12, "f117": 2e12,
+            "f50": 1.2, "f167": 20.0,
+            "f51": 1970.0, "f52": 1610.0,
+        }, "600519")
+        self.assertIsNotNone(q)
+        self.assertEqual(q.code, "600519")
+        self.assertEqual(q.name, "贵州茅台")
+        self.assertEqual(q.price, 1800.0)
+        self.assertAlmostEqual(q.avg_price, 1800.0)
+
+    def test_empty(self):
+        self.assertIsNone(_parse_quote({}, "600519"))
+        self.assertIsNone(_parse_quote(None, "600519"))
+
+
+class TestEastMoneyParseJsonp(unittest.TestCase):
+
+    def test_jsonp(self):
+        data = _parse_jsonp('jQuery_dq({"rc":0,"data":{"f57":"600519"}});')
+        self.assertEqual(data["rc"], 0)
+        self.assertEqual(data["data"]["f57"], "600519")
+
+    def test_bare_json(self):
+        data = _parse_jsonp('{"rc":0,"data":{}}')
+        self.assertEqual(data["rc"], 0)
+
+    def test_invalid(self):
+        self.assertIsNone(_parse_jsonp("not json"))
 
 
 if __name__ == "__main__":

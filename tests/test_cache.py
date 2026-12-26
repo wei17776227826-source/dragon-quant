@@ -85,6 +85,23 @@ class TestDataCacheFilePersistence(unittest.TestCase):
         loaded = fresh.load_persisted("k")
         self.assertEqual(loaded, [1, 2, 3])
 
+    def test_persist_colon_key_is_windows_safe(self):
+        key = "kline:day:600211"
+        payload = [{"open": 1.0, "close": 2.0}]
+        self.cache.set(key, payload)
+        names = [p.name for p in Path(self.tmpdir).glob("*.json")]
+        self.assertTrue(any(n.startswith("kline_day_600211") for n in names))
+        self.assertFalse(any(":" in n for n in names))
+        fresh = DataCache(cache_dir=Path(self.tmpdir))
+        self.assertEqual(fresh.load_persisted(key), payload)
+
+    def test_invalidate_colon_key(self):
+        key = "sector:components:881142"
+        self.cache.set(key, ["x"])
+        self.cache.invalidate(key)
+        self.assertIsNone(self.cache.get(key))
+        self.assertEqual(list(Path(self.tmpdir).glob("*.json")), [])
+
 
 class TestDataCacheThreadSafety(unittest.TestCase):
     """验证多线程并发 get/set 不崩溃"""
