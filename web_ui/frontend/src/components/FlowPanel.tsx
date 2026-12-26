@@ -67,7 +67,12 @@ export function FlowPanel() {
       });
       const curve = (a: [number, number], b: [number, number], color: string) => {
         const mx = (a[0] + b[0]) / 2;
-        return `<path d="M${a[0]},${a[1]} C${mx},${a[1]} ${mx},${b[1]} ${b[0]},${b[1]}" fill="none" stroke="${color}" stroke-width="1.3" opacity="0.5"/>`;
+        const d = `M${a[0]},${a[1]} C${mx},${a[1]} ${mx},${b[1]} ${b[0]},${b[1]}`;
+        // 底层辉光 + 上层流动虚线（CSS 动画驱动 dashoffset，形成左→右流动感）+ 两端锚点
+        return `<path d="${d}" fill="none" stroke="${color}" stroke-width="5" opacity="0.16" stroke-linecap="round"/>`
+          + `<path class="flow-wire" d="${d}" fill="none" stroke="${color}" stroke-width="2" opacity="0.9" stroke-linecap="round"/>`
+          + `<circle cx="${a[0]}" cy="${a[1]}" r="2.6" fill="${color}"/>`
+          + `<circle cx="${b[0]}" cy="${b[1]}" r="2.6" fill="${color}"/>`;
       };
       let paths = "";
       board.querySelectorAll("[data-hit]").forEach((el) => {
@@ -119,11 +124,22 @@ export function FlowPanel() {
       }
     >
       <div ref={boardRef} style={{ position: "relative" }}>
+        <style>{`
+          .flow-wire { stroke-dasharray: 7 6; animation: flow-dash 0.9s linear infinite; }
+          @keyframes flow-dash { to { stroke-dashoffset: -13; } }
+          @media (prefers-reduced-motion: reduce) { .flow-wire { animation: none; } }
+        `}</style>
         <svg
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
           dangerouslySetInnerHTML={{ __html: wires }}
         />
-        <SimpleGrid cols={{ base: 1, md: 3 }} spacing="xl" style={{ position: "relative" }}>
+        <div
+          style={{
+            position: "relative", display: "grid",
+            gridTemplateColumns: "minmax(240px,1fr) minmax(190px,0.75fr) minmax(280px,1.1fr)",
+            columnGap: 120,
+          }}
+        >
           <Stack gap={0}>
             <Text size="xs" fw={600} c="dimmed">播报命中 · 每拍占比（{state.hits.length}条）</Text>
             {state.hits.length ? state.hits.map((h) => (
@@ -165,7 +181,7 @@ export function FlowPanel() {
               </div>
             )) : <Text size="sm" c="dimmed">当日无涨停</Text>}
           </Stack>
-        </SimpleGrid>
+        </div>
       </div>
 
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" mt="md">
