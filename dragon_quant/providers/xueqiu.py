@@ -9,11 +9,12 @@ import urllib.request
 from typing import Optional
 from dragon_quant.models.types import Quote, KBar, StockInfo, SectorPerformance
 from dragon_quant.providers.base import StockProvider
-from dragon_quant.providers.cookie import get_xq
+from dragon_quant.providers.cookie import fetch_xq_light, get_xq
 
 BASE = "https://stock.xueqiu.com"
 
 _warned: set[str] = set()   # 同类失败只提示一次，避免扫榜时刷屏
+_auto_refreshed = False     # 每进程最多自动刷新一次 Cookie，防死循环
 
 
 def _warn_once(key: str, msg: str) -> None:
@@ -82,10 +83,18 @@ def _fetch(path: str, logger=None, endpoint: str = "") -> Optional[dict]:
             logger.api("xueqiu", endpoint, ok=False,
                        elapsed_ms=elapsed, error=f"HTTP {e.code} {detail}")
         if e.code in (400, 401, 403):
-            # 雪球对失效/过期 Cookie 返回 400（error_code 400016），不是接口坏了
+            # 雪球对失效/过期 Cookie 返回 400（error_code 400016），不是接口坏了。
+            # 先自动换一张游客令牌重试一次（实测可调 K 线接口），不行再提示人工刷新。
+            global _auto_refreshed
+            if not _auto_refreshed:
+                _auto_refreshed = True
+                if fetch_xq_light():
+                    print("  🔄 雪球 Cookie 已过期，已自动换取游客令牌重试…",
+                          file=sys.stderr)
+                    return _fetch(path, logger=logger, endpoint=endpoint)
             _warn_once("cookie", "  ⚠️ 雪球 Cookie 已失效或过期（HTTP "
-                                 f"{e.code}）：请在网页版 Cookie 页重新粘贴，"
-                                 "或运行 dragon-quant data cookie-fetch 刷新。"
+                                 f"{e.code}），自动刷新也失败：请在网页版 Cookie 页"
+                                 "重新粘贴，或运行 dragon-quant data cookie-fetch。"
                                  "后续同类失败不再重复提示。")
         else:
             _warn_once(f"http{e.code}", f"  ⚠️ 雪球请求失败: HTTP {e.code} {detail}")

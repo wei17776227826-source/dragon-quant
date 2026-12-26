@@ -355,8 +355,35 @@ def fetch_em_his() -> str:
     if c: set_em_his(c); return c
     print("⚠️ 东财(push2his) Cookie 获取失败"); return ""
 
+def fetch_xq_light() -> str:
+    """轻量获取雪球游客 Cookie：普通 HTTP 访问首页即可拿到 xq_a_token 等。
+
+    实测游客令牌可直接调 stock.xueqiu.com 的 K 线接口，无需登录、无需
+    Playwright。成功则落盘并返回 Cookie 串，失败返回 ""。
+    """
+    import http.cookiejar
+    import urllib.request
+    cj = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(cj))
+    try:
+        opener.open(urllib.request.Request(
+            "https://xueqiu.com/", headers={"User-Agent": UA}), timeout=15).read()
+    except Exception:
+        return ""
+    pairs = [f"{c.name}={c.value}" for c in cj]
+    if not any(p.startswith("xq_a_token=") for p in pairs):
+        return ""
+    c = "; ".join(pairs)
+    set_xq(c)
+    return c
+
+
 def fetch_xq() -> str:
-    """获取雪球 Cookie — headless 无界面（首页无需 probe 验证）"""
+    """获取雪球 Cookie — 先轻量游客令牌，失败再 headless 浏览器兜底。"""
+    c = fetch_xq_light()
+    if c:
+        return c
     c = _browser_cookies("https://xueqiu.com/", "", headless=True)
     if c: set_xq(c); return c
     print("⚠️ 雪球 Cookie 获取失败"); return ""
