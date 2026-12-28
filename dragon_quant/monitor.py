@@ -22,7 +22,7 @@ class MonitorConfig:
     """首版买入监测参数，前端页面（H5 盘中买入页）可覆盖。"""
 
     trade_date: str
-    interval_seconds: int = 300
+    interval_seconds: int = 5
     auction_interval_seconds: int = 5
     market_temp_min: float = 35.0
     market_temp_max: float = 85.0

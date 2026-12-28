@@ -63,7 +63,7 @@ const FIELDS: { key: keyof MonitorConfig; label: string; desc: string; step: num
 ];
 
 const DEFAULT_FORM: MonitorConfig = {
-  interval_seconds: 300,
+  interval_seconds: 5,
   auction_interval_seconds: 5,
   market_temp_min: 35,
   market_temp_max: 85,

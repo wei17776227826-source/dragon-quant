@@ -370,7 +370,7 @@ class MonitorRunner:
 
             cfg = MonitorConfig(
                 trade_date=trade_date,
-                interval_seconds=int(params.get("interval_seconds", 300)),
+                interval_seconds=int(params.get("interval_seconds", 5)),
                 auction_interval_seconds=int(params.get("auction_interval_seconds", 5)),
                 market_temp_min=float(params.get("market_temp_min", 35.0)),
                 market_temp_max=float(params.get("market_temp_max", 85.0)),
