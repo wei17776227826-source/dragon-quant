@@ -58,6 +58,176 @@ function pct(v: number | null): string {
   return fmtPct(v);
 }
 
+
+// ── 可视化组件：纯 SVG，无新依赖 ──────────────────────────────
+const UP = "#ff4d6d";
+const DOWN = "#3ddc97";
+const GRID = "rgba(140,150,180,.18)";
+
+function SectorBars({ rows }: { rows: SectorRow[] }) {
+  const data = rows.filter((r) => r.pct != null).slice(0, 24);
+  if (!data.length) return null;
+  const max = Math.max(...data.map((r) => Math.abs(r.pct as number)), 0.1);
+  return (
+    <SectionCard title="板块涨跌热力" hint="条长=涨跌幅绝对值，红涨绿跌，点击板块名看成分股">
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(230px,1fr))", gap: 6 }}>
+        {data.map((r) => {
+          const v = r.pct as number;
+          const w = Math.max(4, (Math.abs(v) / max) * 100);
+          return (
+            <div key={r.code} style={{ background: "rgba(127,140,180,.08)", borderRadius: 8, padding: "6px 8px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+                <span>{r.name}</span>
+                <b style={{ color: v >= 0 ? UP : DOWN }}>{v >= 0 ? "+" : ""}{v.toFixed(2)}%</b>
+              </div>
+              <div style={{ height: 6, background: GRID, borderRadius: 3, marginTop: 4 }}>
+                <div style={{ height: "100%", width: `${w}%`, borderRadius: 3,
+                  background: `linear-gradient(90deg,${v >= 0 ? "#ff8fa3" : "#7be8bb"},${v >= 0 ? UP : DOWN})` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </SectionCard>
+  );
+}
+
+function Breadth({ rows }: { rows: ComponentRow[] }) {
+  const vals = rows.map((r) => r.pct).filter((v): v is number => v != null);
+  if (!vals.length) return null;
+  const up = vals.filter((v) => v > 0).length;
+  const down = vals.filter((v) => v < 0).length;
+  const flat = vals.length - up - down;
+  const buckets = [-10, -7, -5, -3, -1, 0, 1, 3, 5, 7, 10];
+  const counts = buckets.slice(0, -1).map((lo, i) =>
+    vals.filter((v) => v >= lo && v < buckets[i + 1]).length);
+  const maxC = Math.max(...counts, 1);
+  return (
+    <SectionCard title="成分股涨跌分布" hint={`上涨 ${up} · 下跌 ${down} · 平盘 ${flat}`}>
+      <div style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden", marginBottom: 10 }}>
+        <div style={{ width: `${(up / vals.length) * 100}%`, background: UP }} />
+        <div style={{ width: `${(flat / vals.length) * 100}%`, background: "#8a94b8" }} />
+        <div style={{ width: `${(down / vals.length) * 100}%`, background: DOWN }} />
+      </div>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 90 }}>
+        {counts.map((c, i) => (
+          <div key={i} style={{ flex: 1, textAlign: "center" }}>
+            <div style={{ fontSize: 10, opacity: 0.75 }}>{c || ""}</div>
+            <div style={{ height: Math.max(2, (c / maxC) * 62), borderRadius: "3px 3px 0 0",
+              background: buckets[i] >= 0 ? UP : DOWN, opacity: 0.85 }} />
+            <div style={{ fontSize: 9, opacity: 0.6 }}>{buckets[i]}%</div>
+          </div>
+        ))}
+      </div>
+    </SectionCard>
+  );
+}
+
+function CandleChart({ bars, minute }: { bars: KBarRow[]; minute: boolean }) {
+  const data = bars.filter((b) => b.close != null && b.high != null && b.low != null);
+  if (data.length < 2) return null;
+  const W = 920, H = 320, VH = 64, pad = 8;
+  const hi = Math.max(...data.map((b) => b.high as number));
+  const lo = Math.min(...data.map((b) => b.low as number));
+  const span = hi - lo || 1;
+  const vmax = Math.max(...data.map((b) => b.volume ?? 0), 1);
+  const step = (W - pad * 2) / data.length;
+  const bw = Math.max(1.5, step * 0.62);
+  const y = (v: number) => pad + ((hi - v) / span) * (H - VH - pad * 2);
+  const ma = (n: number) => data.map((_, i) =>
+    i + 1 >= n ? data.slice(i + 1 - n, i + 1).reduce((s, b) => s + (b.close as number), 0) / n : null);
+  const maLine = (vals: (number | null)[], color: string) => {
+    const pts = vals.map((v, i) => (v == null ? null : `${pad + step * (i + 0.5)},${y(v)}`))
+      .filter(Boolean).join(" ");
+    return pts ? <polyline points={pts} fill="none" stroke={color} strokeWidth={1.4} opacity={0.9} /> : null;
+  };
+  const last = data[data.length - 1];
+  return (
+    <SectionCard title={minute ? "分时走势" : "K线图"}
+      hint={minute ? "当日1分钟收盘线 + 成交量" : "红涨绿跌 · 黄=MA5 紫=MA10 蓝=MA20 · 下方成交量"}>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", display: "block" }}>
+        {[0.25, 0.5, 0.75].map((f) => (
+          <line key={f} x1={pad} x2={W - pad} y1={pad + f * (H - VH)} y2={pad + f * (H - VH)}
+            stroke={GRID} strokeDasharray="3 4" />
+        ))}
+        <text x={pad + 2} y={pad + 11} fontSize={11} fill={UP}>{hi.toFixed(2)}</text>
+        <text x={pad + 2} y={H - VH - 2} fontSize={11} fill={DOWN}>{lo.toFixed(2)}</text>
+        {minute ? (
+          <polyline fill="none" stroke="#4d7dff" strokeWidth={1.8}
+            points={data.map((b, i) => `${pad + step * (i + 0.5)},${y(b.close as number)}`).join(" ")} />
+        ) : (
+          data.map((b, i) => {
+            const up = (b.close as number) >= (b.open ?? (b.close as number));
+            const c = up ? UP : DOWN;
+            const cx = pad + step * (i + 0.5);
+            const top = y(Math.max(b.open ?? (b.close as number), b.close as number));
+            const bot = y(Math.min(b.open ?? (b.close as number), b.close as number));
+            return (
+              <g key={i}>
+                <line x1={cx} x2={cx} y1={y(b.high as number)} y2={y(b.low as number)} stroke={c} strokeWidth={1} />
+                <rect x={cx - bw / 2} y={top} width={bw} height={Math.max(1.2, bot - top)} fill={c} />
+              </g>
+            );
+          })
+        )}
+        {!minute && maLine(ma(5), "#ffa940")}
+        {!minute && maLine(ma(10), "#b37dff")}
+        {!minute && maLine(ma(20), "#4d7dff")}
+        {data.map((b, i) => {
+          const up = (b.close as number) >= (b.open ?? (b.close as number));
+          const h = ((b.volume ?? 0) / vmax) * (VH - 12);
+          return <rect key={`v${i}`} x={pad + step * (i + 0.5) - bw / 2} y={H - h}
+            width={bw} height={h} fill={up ? UP : DOWN} opacity={0.55} />;
+        })}
+      </svg>
+      <Text size="xs" c="dimmed">
+        最新 {fmtNum(last.close)} · 区间最高 {hi.toFixed(2)} · 最低 {lo.toFixed(2)} · 共 {data.length} 根
+      </Text>
+    </SectionCard>
+  );
+}
+
+function QuoteCards({ rows }: { rows: QuoteRow[] }) {
+  if (!rows.length) return null;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 10 }}>
+      {rows.map((r, i) => {
+        const v = r.pct ?? 0;
+        const lo = r.limit_down ?? r.low ?? 0;
+        const hi = r.limit_up ?? r.high ?? 0;
+        const pos = hi > lo && r.price != null
+          ? Math.min(100, Math.max(0, ((r.price - lo) / (hi - lo)) * 100)) : 50;
+        return (
+          <div key={`${r.code}-${i}`} style={{ borderRadius: 12, padding: 12,
+            background: `linear-gradient(135deg, ${v >= 0 ? "rgba(255,77,109,.14)" : "rgba(61,220,151,.12)"}, rgba(127,140,180,.06))`,
+            border: `1px solid ${v >= 0 ? "rgba(255,77,109,.35)" : "rgba(61,220,151,.3)"}` }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+              <b>{r.name} <span style={{ opacity: 0.6, fontWeight: 400 }}>{r.code}</span></b>
+              <b style={{ color: v >= 0 ? UP : DOWN, fontSize: 18 }}>{pct(r.pct)}</b>
+            </div>
+            <div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.2 }}>{fmtNum(r.price)}</div>
+            <div style={{ fontSize: 11, opacity: 0.75 }}>
+              今开 {fmtNum(r.open_px)} · 最高 {fmtNum(r.high)} · 最低 {fmtNum(r.low)} · 均价 {fmtNum(r.avg_price)}
+            </div>
+            <div style={{ position: "relative", height: 8, borderRadius: 4, margin: "10px 0 4px",
+              background: `linear-gradient(90deg, ${DOWN}, #8a94b8 50%, ${UP})` }}>
+              <div style={{ position: "absolute", left: `calc(${pos}% - 5px)`, top: -3, width: 10, height: 14,
+                borderRadius: 3, background: "#fff", border: "2px solid #333" }} />
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, opacity: 0.65 }}>
+              <span>跌停 {fmtNum(r.limit_down)}</span><span>昨收 {fmtNum(r.prev_close)}</span>
+              <span>涨停 {fmtNum(r.limit_up)}</span>
+            </div>
+            <div style={{ fontSize: 11, opacity: 0.8, marginTop: 6 }}>
+              量比 {fmtNum(r.volume_ratio)} · 换手 {fmtNum(r.turnover_rate)}% · 成交额 {fmtCompact(r.amount)} · 市值 {fmtCompact(r.market_cap)}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function DataQueryPage() {
   const [mode, setMode] = useState<Mode>("sectors");
   const [source, setSource] = useState("xueqiu");
@@ -483,6 +653,7 @@ export function DataQueryPage() {
         </Alert>
       )}
 
+      {mode === "sectors" && sectors.length > 0 && <SectorBars rows={sectors} />}
       {mode === "sectors" && (
         <DataTable
           columns={sectorColumns}
@@ -494,6 +665,7 @@ export function DataQueryPage() {
         />
       )}
 
+      {mode === "components" && components.length > 0 && <Breadth rows={components} />}
       {mode === "components" && (
         <DataTable
           columns={componentColumns}
@@ -505,6 +677,9 @@ export function DataQueryPage() {
         />
       )}
 
+      {(mode === "kline" || mode === "minute") && bars.length > 0 && (
+        <CandleChart bars={bars} minute={mode === "minute"} />
+      )}
       {(mode === "kline" || mode === "minute") && (
         <DataTable
           columns={barColumns}
@@ -517,6 +692,7 @@ export function DataQueryPage() {
         />
       )}
 
+      {(mode === "quote" || mode === "quotes") && quotes.length > 0 && <QuoteCards rows={quotes} />}
       {(mode === "quote" || mode === "quotes") && (
         <DataTable
           columns={quoteColumns}
