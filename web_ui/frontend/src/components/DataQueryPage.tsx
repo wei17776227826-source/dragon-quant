@@ -64,18 +64,18 @@ const UP = "#ff4d6d";
 const DOWN = "#3ddc97";
 const GRID = "rgba(140,150,180,.18)";
 
-function SectorBars({ rows }: { rows: SectorRow[] }) {
+function SectorBars({ rows, title, onPick }: { rows: SectorRow[]; title?: string; onPick?: (code: string) => void }) {
   const data = rows.filter((r) => r.pct != null).slice(0, 24);
   if (!data.length) return null;
   const max = Math.max(...data.map((r) => Math.abs(r.pct as number)), 0.1);
   return (
-    <SectionCard title="板块涨跌热力" hint="条长=涨跌幅绝对值，红涨绿跌，点击板块名看成分股">
+    <SectionCard title={title ?? "板块涨跌热力"} hint="条长=涨跌幅绝对值，红涨绿跌，点击卡片看成分股">
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(230px,1fr))", gap: 6 }}>
         {data.map((r) => {
           const v = r.pct as number;
           const w = Math.max(4, (Math.abs(v) / max) * 100);
           return (
-            <div key={r.code} style={{ background: "rgba(127,140,180,.08)", borderRadius: 8, padding: "6px 8px" }}>
+            <div key={r.code} onClick={() => onPick?.(r.code)} style={{ background: "rgba(127,140,180,.08)", borderRadius: 8, padding: "6px 8px", cursor: onPick ? "pointer" : "default" }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
                 <span>{r.name}</span>
                 <b style={{ color: v >= 0 ? UP : DOWN }}>{v >= 0 ? "+" : ""}{v.toFixed(2)}%</b>
@@ -240,6 +240,7 @@ export function DataQueryPage() {
   const [allPages, setAllPages] = useState("1");
 
   const [sectors, setSectors] = useState<SectorRow[]>([]);
+  const [losers, setLosers] = useState<SectorRow[]>([]);
   const [components, setComponents] = useState<ComponentRow[]>([]);
   const [bars, setBars] = useState<KBarRow[]>([]);
   const [quotes, setQuotes] = useState<QuoteRow[]>([]);
@@ -256,9 +257,13 @@ export function DataQueryPage() {
       setMeta(null);
       try {
         if (m === "sectors") {
-          const rows = await fetchSectors(asc === "1", limit);
-          setSectors(rows);
-          setMeta(`${rows.length} 个行业板块 · ${asc === "1" ? "涨幅升序（跌幅榜）" : "涨幅降序（涨幅榜）"}`);
+          const [gain, lose] = await Promise.all([
+            fetchSectors(false, limit),
+            fetchSectors(true, limit),
+          ]);
+          setSectors(gain);
+          setLosers(lose.filter((r) => (r.pct ?? 0) < 0));
+          setMeta(`涨幅榜 ${gain.length} 个 · 跌幅榜 ${lose.filter((r) => (r.pct ?? 0) < 0).length} 个行业板块`);
         } else if (m === "components") {
           const code0 = sectorCode.trim();
           if (!code0) throw new Error("请填写板块代码（同花顺行业板块，如 881101）");
@@ -318,40 +323,6 @@ export function DataQueryPage() {
     void run(mode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
-
-  const sectorColumns = useMemo<Column<SectorRow>[]>(
-    () => [
-      { key: "code", label: "板块代码", render: (r) => <Text size="sm" ff="monospace">{r.code}</Text> },
-      {
-        key: "name",
-        label: "板块名称",
-        render: (r) => (
-          <Button
-            size="compact-xs"
-            variant="subtle"
-            px={0}
-            onClick={() => {
-              setSectorCode(r.code);
-              setMode("components");
-            }}
-          >
-            {r.name}
-          </Button>
-        ),
-      },
-      {
-        key: "pct",
-        label: "涨跌幅",
-        align: "right",
-        render: (r) => (
-          <Text size="sm" fw={600} c={pctColor(r.pct)}>
-            {pct(r.pct)}
-          </Text>
-        ),
-      },
-    ],
-    []
-  );
 
   const componentColumns = useMemo<Column<ComponentRow>[]>(
     () => [
@@ -653,15 +624,24 @@ export function DataQueryPage() {
         </Alert>
       )}
 
-      {mode === "sectors" && sectors.length > 0 && <SectorBars rows={sectors} />}
-      {mode === "sectors" && (
-        <DataTable
-          columns={sectorColumns}
+      {mode === "sectors" && sectors.length > 0 && (
+        <SectorBars
           rows={sectors}
-          rowKey={(r) => r.code}
-          loading={loading}
-          minWidth={420}
-          empty="暂无板块数据"
+          title="涨幅板块"
+          onPick={(c) => {
+            setSectorCode(c);
+            setMode("components");
+          }}
+        />
+      )}
+      {mode === "sectors" && losers.length > 0 && (
+        <SectorBars
+          rows={losers}
+          title="跌幅板块"
+          onPick={(c) => {
+            setSectorCode(c);
+            setMode("components");
+          }}
         />
       )}
 
