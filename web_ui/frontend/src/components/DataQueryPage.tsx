@@ -228,6 +228,31 @@ function QuoteCards({ rows }: { rows: QuoteRow[] }) {
   );
 }
 
+
+function ComponentTiles({ rows, onPick }: { rows: ComponentRow[]; onPick?: (code: string) => void }) {
+  const data = [...rows].sort((a, b) => (b.pct ?? -999) - (a.pct ?? -999));
+  if (!data.length) return null;
+  return (
+    <SectionCard title="成分股热力图" hint="按涨跌幅排序，颜色越深涨跌越极端，点击看日K">
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(128px,1fr))", gap: 6 }}>
+        {data.map((r) => {
+          const v = r.pct ?? 0;
+          const a = Math.min(0.92, 0.12 + Math.abs(v) / 10 * 0.8);
+          const bg = v > 0 ? `rgba(255,77,109,${a})` : v < 0 ? `rgba(61,220,151,${a})` : "rgba(138,148,184,.25)";
+          return (
+            <div key={r.code} onClick={() => onPick?.(r.code)}
+              style={{ background: bg, borderRadius: 10, padding: "8px 10px", cursor: "pointer", color: "#fff" }}>
+              <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</div>
+              <div style={{ fontSize: 11, opacity: 0.85 }}>{r.code} · {fmtNum(r.price)}</div>
+              <div style={{ fontSize: 16, fontWeight: 700 }}>{pct(r.pct)}</div>
+            </div>
+          );
+        })}
+      </div>
+    </SectionCard>
+  );
+}
+
 export function DataQueryPage() {
   const [mode, setMode] = useState<Mode>("sectors");
   const [source, setSource] = useState("xueqiu");
@@ -244,7 +269,7 @@ export function DataQueryPage() {
   const [components, setComponents] = useState<ComponentRow[]>([]);
   const [bars, setBars] = useState<KBarRow[]>([]);
   const [quotes, setQuotes] = useState<QuoteRow[]>([]);
-  const [sectorName, setSectorName] = useState("");
+  const [, setSectorName] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -323,42 +348,6 @@ export function DataQueryPage() {
     void run(mode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
-
-  const componentColumns = useMemo<Column<ComponentRow>[]>(
-    () => [
-      {
-        key: "code",
-        label: "代码",
-        render: (r) => (
-          <Button
-            size="compact-xs"
-            variant="subtle"
-            px={0}
-            ff="monospace"
-            onClick={() => {
-              setCode(r.code);
-              setMode("kline");
-            }}
-          >
-            {r.code}
-          </Button>
-        ),
-      },
-      { key: "name", label: "名称", render: (r) => <Text size="sm">{r.name}</Text> },
-      { key: "price", label: "现价", align: "right", render: (r) => fmtNum(r.price) },
-      {
-        key: "pct",
-        label: "涨跌幅",
-        align: "right",
-        render: (r) => (
-          <Text size="sm" fw={600} c={pctColor(r.pct)}>
-            {pct(r.pct)}
-          </Text>
-        ),
-      },
-    ],
-    []
-  );
 
   const barColumns = useMemo<Column<KBarRow>[]>(() => {
     const isMinute = mode === "minute";
@@ -646,14 +635,13 @@ export function DataQueryPage() {
       )}
 
       {mode === "components" && components.length > 0 && <Breadth rows={components} />}
-      {mode === "components" && (
-        <DataTable
-          columns={componentColumns}
+      {mode === "components" && components.length > 0 && (
+        <ComponentTiles
           rows={components}
-          rowKey={(r) => r.code}
-          loading={loading}
-          minWidth={480}
-          empty={`板块 ${sectorName || "—"} 暂无成分股`}
+          onPick={(c) => {
+            setCode(c);
+            setMode("kline");
+          }}
         />
       )}
 
