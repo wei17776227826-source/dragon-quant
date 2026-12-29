@@ -37,6 +37,7 @@ export function FlowPanel() {
   const [remain, setRemain] = useState(20);
   const [wires, setWires] = useState("");
   const [hover, setHover] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const pollRef = useRef(20);
   const seenAlerts = useRef<string[] | null>(null);
@@ -156,7 +157,7 @@ export function FlowPanel() {
   return (
     <SectionCard
       title="资金流向 · 播报命中 → 题材扩散 → 天花板池"
-      hint={`交易日 ${state.trade_date} · 更新于 ${state.updated_at} · ${remain}秒后刷新 · 悬停高亮链路`}
+      hint={`交易日 ${state.trade_date} · 更新于 ${state.updated_at} · ${remain}秒后刷新 · 悬停高亮链路 · 点击题材展开主导个股`}
       actions={
         <Group gap={6}>
           <Badge variant="light" color="red">涨停 {st.zt_count}</Badge>
@@ -219,8 +220,11 @@ export function FlowPanel() {
             {state.diffusion.length ? state.diffusion.map((d) => {
               const color = colorOf(d.theme);
               return (
-                <div key={d.theme} style={{ ...rowStyle(d.theme), padding: "5px 7px" }}
-                     data-theme-row={d.theme} {...hoverProps(d.theme)}>
+                <div key={d.theme}
+                     style={{ ...rowStyle(d.theme), padding: "5px 7px", cursor: "pointer",
+                              outline: selected === d.theme ? `1px solid ${color}` : "none" }}
+                     data-theme-row={d.theme} {...hoverProps(d.theme)}
+                     onClick={() => setSelected(selected === d.theme ? null : d.theme)}>
                   <span style={{
                     background: color, color: "#0a1122", fontWeight: 800, fontSize: 10.5,
                     borderRadius: 5, padding: "1px 6px", minWidth: 26, textAlign: "center",
@@ -239,7 +243,7 @@ export function FlowPanel() {
                     </span>
                   </span>
                   <span style={{ ...right, fontSize: 11.5, color: "#aebfe2" }}>
-                    {d.count}家 · 主导{d.main_count}
+                    {d.count}家 · 主导{d.main_count} {selected === d.theme ? "▾" : "▸"}
                   </span>
                 </div>
               );
@@ -270,6 +274,58 @@ export function FlowPanel() {
         </div>
       </div>
 
+
+      {selected && (() => {
+        const d = state.diffusion.find((x) => x.theme === selected);
+        if (!d) return null;
+        const color = colorOf(d.theme);
+        const members = d.members || [];
+        const mains = members.filter((m) => m.main);
+        const others = members.filter((m) => !m.main);
+        const ceilCodes = new Set(state.ceiling.map((c) => c.code));
+        const hitCodes = new Set(state.hits.map((h) => h.code));
+        const chip = (m: { code: string; name: string; main: boolean }) => (
+          <span key={m.code} style={{
+            display: "inline-flex", gap: 5, alignItems: "center",
+            padding: "3px 9px", borderRadius: 999, fontSize: 12,
+            background: m.main ? `${color}2e` : "rgba(127,140,180,.12)",
+            border: `1px solid ${m.main ? color : "#2a3a5f"}`,
+            color: "#dbe4f5",
+          }}>
+            <b>{m.name}</b>
+            <span style={{ opacity: 0.65 }}>{m.code}</span>
+            {ceilCodes.has(m.code) && <Badge size="xs" variant="filled" color="red">天花板池</Badge>}
+            {!ceilCodes.has(m.code) && hitCodes.has(m.code) && (
+              <Badge size="xs" variant="light" color="yellow">命中</Badge>
+            )}
+          </span>
+        );
+        return (
+          <div style={{
+            marginTop: 10, borderRadius: 12, padding: "12px 14px",
+            background: "linear-gradient(180deg,#0c1428,#0a1122)",
+            border: `1px solid ${color}66`, color: "#dbe4f5",
+          }}>
+            <Group justify="space-between" mb={8}>
+              <Text size="sm" fw={700} style={{ color }}>
+                {d.rank} {d.theme} · 扩散{d.count}家 · 主导{d.main_count}家
+              </Text>
+              <Text size="xs" c="dimmed" style={{ cursor: "pointer" }}
+                    onClick={() => setSelected(null)}>收起 ✕</Text>
+            </Group>
+            <Text size="xs" c="dimmed" mb={4}>主导个股（以该题材为第一归属）</Text>
+            <Group gap={6} mb={others.length ? 10 : 0}>
+              {mains.length ? mains.map(chip) : <Text size="xs" c="dimmed">暂无</Text>}
+            </Group>
+            {others.length > 0 && (
+              <>
+                <Text size="xs" c="dimmed" mb={4}>扩散成员（同属该题材，主导归属在其他题材）</Text>
+                <Group gap={6}>{others.map(chip)}</Group>
+              </>
+            )}
+          </div>
+        );
+      })()}
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" mt="md">
         <Stack gap={1}>
           <Text size="xs" fw={600} c="dimmed">

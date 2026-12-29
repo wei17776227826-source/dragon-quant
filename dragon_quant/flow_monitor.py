@@ -340,8 +340,13 @@ class Engine:
         for t, members in ranked:
             mains = [c for c in members if main_theme.get(c) == t]
             if mains:
-                diffusion.append({"theme": t, "count": len(members),
-                                  "main_count": len(mains), "members": members})
+                diffusion.append({
+                    "theme": t, "count": len(members),
+                    "main_count": len(mains),
+                    "members": [{"code": c, "name": universe.get(c, c),
+                                 "main": main_theme.get(c) == t}
+                                for c in members],
+                })
             if len(diffusion) >= 16:
                 break
         diffusion.sort(key=lambda x: (-x["main_count"], -x["count"]))
