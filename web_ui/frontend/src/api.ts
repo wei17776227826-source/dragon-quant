@@ -2186,14 +2186,14 @@ export interface FlowHit {
   code: string; name: string; time: string; kind: string; extra: string;
   progress: number; tick_share: number | null; theme: string; pct: number;
 }
-export interface FlowThemeMember { code: string; name: string; main: boolean }
+export interface FlowThemeMember { code: string; name: string; main: boolean; pct?: number | null }
 export interface FlowTheme {
   rank: string; theme: string; count: number; main_count: number;
   members?: FlowThemeMember[];
 }
 export interface FlowCeiling {
   code: string; name: string; lbc: number; industry: string; zbc: number;
-  first_time: string; fund_yi: number; theme: string;
+  first_time: string; fund_yi: number; theme: string; pct?: number;
 }
 export interface FlowAuctionRow {
   code: string; name: string; prev_lbc: number; industry: string;

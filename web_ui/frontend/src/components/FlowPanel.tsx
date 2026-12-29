@@ -297,7 +297,10 @@ export function FlowPanel() {
         const others = members.filter((m) => !m.main);
         const ceilCodes = new Set(state.ceiling.map((c) => c.code));
         const hitCodes = new Set(state.hits.map((h) => h.code));
-        const chip = (m: { code: string; name: string; main: boolean }) => (
+        const pctOf = (m: { code: string; pct?: number | null }) =>
+          m.pct ?? state.hits.find((h) => h.code === m.code)?.pct ??
+          state.ceiling.find((c) => c.code === m.code)?.pct ?? null;
+        const chip = (m: { code: string; name: string; main: boolean; pct?: number | null }) => (
           <span key={m.code} style={{
             display: "inline-flex", gap: 5, alignItems: "center",
             padding: "3px 9px", borderRadius: 999, fontSize: 12,
@@ -307,6 +310,11 @@ export function FlowPanel() {
           }}>
             <b>{m.name}</b>
             <span style={{ opacity: 0.65 }}>{m.code}</span>
+            {pctOf(m) != null && (
+              <b style={{ color: (pctOf(m) as number) >= 0 ? "#ff2e4d" : "#12b76a" }}>
+                {(pctOf(m) as number) >= 0 ? "+" : ""}{(pctOf(m) as number).toFixed(2)}%
+              </b>
+            )}
             {ceilCodes.has(m.code) && <Badge size="xs" variant="filled" color="red">天花板池</Badge>}
             {!ceilCodes.has(m.code) && hitCodes.has(m.code) && (
               <Badge size="xs" variant="light" color="yellow">命中</Badge>

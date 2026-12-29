@@ -325,6 +325,8 @@ class Engine:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=8) as ex:
             stock_themes = dict(zip(universe, ex.map(fetch_themes, universe)))
+        pct_by_code = {h["code"]: h["pct"] for h in hits}
+        pct_by_code.update({c["code"]: c.get("pct") for c in ceiling})
         theme_members = {}
         for code, themes in stock_themes.items():
             for t in themes:
@@ -344,7 +346,8 @@ class Engine:
                     "theme": t, "count": len(members),
                     "main_count": len(mains),
                     "members": [{"code": c, "name": universe.get(c, c),
-                                 "main": main_theme.get(c) == t}
+                                 "main": main_theme.get(c) == t,
+                                 "pct": pct_by_code.get(c)}
                                 for c in members],
                 })
             if len(diffusion) >= 16:
