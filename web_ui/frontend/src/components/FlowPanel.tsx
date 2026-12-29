@@ -279,7 +279,17 @@ export function FlowPanel() {
         const d = state.diffusion.find((x) => x.theme === selected);
         if (!d) return null;
         const color = colorOf(d.theme);
-        const members = d.members || [];
+        // 兼容旧后端 members 为代码字符串数组；主导归属用命中/天花板池的 theme 兜底
+        const raw = (d.members || []) as unknown[];
+        const nameOf = (code: string) =>
+          state.hits.find((h) => h.code === code)?.name ||
+          state.ceiling.find((c) => c.code === code)?.name || code;
+        const members = raw.map((m) =>
+          typeof m === "string"
+            ? { code: m, name: nameOf(m),
+                main: state.hits.some((h) => h.code === m && h.theme === d.theme) ||
+                      state.ceiling.some((c) => c.code === m && c.theme === d.theme) }
+            : (m as { code: string; name: string; main: boolean }));
         const mains = members.filter((m) => m.main);
         const others = members.filter((m) => !m.main);
         const ceilCodes = new Set(state.ceiling.map((c) => c.code));
