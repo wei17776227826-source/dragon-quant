@@ -206,6 +206,9 @@ export function FlowPanel() {
                   {h.kind}{h.extra ? `·${h.extra}` : ""}
                 </Badge>
                 <span style={right}>
+                  <b style={{ color: h.pct >= 0 ? "#ff2e4d" : "#12b76a", marginRight: 6 }}>
+                    {h.pct >= 0 ? "+" : ""}{h.pct.toFixed(2)}%
+                  </b>
                   {h.tick_share != null && (
                     <span style={{ color: colorOf(h.theme), fontSize: 11, marginRight: 6 }}>{h.tick_share}%</span>
                   )}
