@@ -383,11 +383,24 @@ class Engine:
                 lbc = next((r.get("lbc", 1) for r in zt if r["c"] == code), 1)
                 theme = main_theme.get(code, "")
                 themes = "、".join(stock_themes.get(code, [])[:3])
+                # 同题材跟涨股：扩散成员中未封板、涨幅靠前者
+                followers = []
+                for d in diffusion:
+                    if d["theme"] == theme:
+                        followers = sorted(
+                            [m for m in d["members"]
+                             if m["code"] != code and m.get("pct") is not None
+                             and m["pct"] < 9.5],
+                            key=lambda m: -m["pct"])[:5]
+                        break
+                follow_txt = "、".join(
+                    f"{m['name']}{m['code']} {m['pct']:+.2f}%" for m in followers)
                 self.push_alert(trade_date, "封板",
                                 f"{name_of.get(code, code)} {code} 封板",
                                 f"{lbc}连板" if lbc > 1 else "首板封板"
                                 + (f" · 主导题材 {theme}" if theme else "")
-                                + (f" · 题材 {themes}" if themes else ""),
+                                + (f" · 题材 {themes}" if themes else "")
+                                + (f" · 同题材跟涨 {follow_txt}" if follow_txt else ""),
                                 f"seal:{code}:{lbc}")
             for code in zb_codes - self.prev_zb:
                 theme = main_theme.get(code, "")
