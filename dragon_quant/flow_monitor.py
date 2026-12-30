@@ -381,13 +381,23 @@ class Engine:
             name_of = {r["c"]: r["n"] for r in zt + zb}
             for code in zt_codes - self.prev_zt:
                 lbc = next((r.get("lbc", 1) for r in zt if r["c"] == code), 1)
+                theme = main_theme.get(code, "")
+                themes = "、".join(stock_themes.get(code, [])[:3])
                 self.push_alert(trade_date, "封板",
                                 f"{name_of.get(code, code)} {code} 封板",
-                                f"{lbc}连板" if lbc > 1 else "首板封板", f"seal:{code}:{lbc}")
+                                f"{lbc}连板" if lbc > 1 else "首板封板"
+                                + (f" · 主导题材 {theme}" if theme else "")
+                                + (f" · 题材 {themes}" if themes else ""),
+                                f"seal:{code}:{lbc}")
             for code in zb_codes - self.prev_zb:
+                theme = main_theme.get(code, "")
+                themes = "、".join(stock_themes.get(code, [])[:3])
                 self.push_alert(trade_date, "炸板",
                                 f"{name_of.get(code, code)} {code} 炸板",
-                                "触及涨停后打开", f"bomb:{code}")
+                                "触及涨停后打开"
+                                + (f" · 主导题材 {theme}" if theme else "")
+                                + (f" · 题材 {themes}" if themes else ""),
+                                f"bomb:{code}")
             for d in diffusion:
                 prev_n = self.prev_theme_count.get(d["theme"], 0)
                 if d["count"] >= CONFIG["theme_alert_count"] and d["count"] > prev_n:
@@ -402,7 +412,9 @@ class Engine:
                 if row["pct"] >= CONFIG["auction_alert_pct"]:
                     self.push_alert(trade_date, "竞价异动",
                                     f"昨日涨停 {row['name']} {row['code']} 竞价高开 {row['pct']}%",
-                                    f"竞价额{row['amount_yi']}亿，量比昨日{row['amount_ratio']}%",
+                                    f"竞价额{row['amount_yi']}亿，量比昨日{row['amount_ratio']}%"
+                                    + (f" · 题材 {'、'.join(fetch_themes(row['code'])[:3])}"
+                                       if fetch_themes(row['code']) else ""),
                                     f"auction:{row['code']}")
 
         # ---- 资金进攻方向：扩散家数+主导家数+扩散增速综合排序 ----
