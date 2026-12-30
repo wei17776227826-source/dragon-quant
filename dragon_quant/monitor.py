@@ -532,7 +532,34 @@ class IntradayBuyMonitor:
                     ),
                     created_at=now.strftime("%Y-%m-%d %H:%M:%S"),
                 )
-            if not fired:
+            # 提前预警：涨幅进入 2.5%~上限、站稳均价且放量时先提示，
+            # 避免等全部条件满足时已经封板、没有买入节点。
+            early_fired = (
+                not fired
+                and trend_ok and volume_ok and limit_ok
+                and 2.5 <= pct <= self.config.max_buy_pct
+                and price <= avg_price * 1.05
+            )
+            if self._signal_allowed((code, "early_watch"), early_fired, now):
+                signal = BuySignal(
+                    trade_date=self.trade_date,
+                    code=code,
+                    name=name,
+                    signal_type="early_watch",
+                    action="提前预警",
+                    price=round(price, 2),
+                    pct=round(pct, 2),
+                    market_temperature=market.temperature,
+                    market_status=market.status,
+                    sector_name=sector.name,
+                    sector_pct=sector.pct,
+                    reason=(
+                        f"涨幅 {pct:+.2f}% 站稳均价、量比 {volume_ratio:.2f}，"
+                        f"尚未封板，可提前关注买入节点"
+                    ),
+                    created_at=now.strftime("%Y-%m-%d %H:%M:%S"),
+                )
+            if not fired and signal is None:
                 if not trend_ok:
                     block_reason = "尚未站稳开盘价/均价"
                 elif not range_ok:
