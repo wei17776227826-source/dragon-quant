@@ -43,10 +43,19 @@ THEME_BLOCK = re.compile(
     r"小盘|大盘|中盘|绩优|预盈|预亏|高股息|央企|国资|参股|借壳|重组|ST|"
     r"AH股|B股|次新|新股|百元股|千金|茅指数|宁组合|权重|龙头|行业龙头")
 
+# 直连行情接口，不走系统代理：代理软件（如 Clash）未启动时，
+# urllib 会读环境变量里的代理地址并报 WinError 10061 连接被拒绝。
+_DIRECT_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
 def http_get(url, encoding="utf-8", timeout=15):
     req = urllib.request.Request(url, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read().decode(encoding, "ignore")
+    try:
+        with _DIRECT_OPENER.open(req, timeout=timeout) as r:
+            return r.read().decode(encoding, "ignore")
+    except Exception:
+        # 直连失败再走系统代理兜底（部分网络环境必须经代理出网）
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read().decode(encoding, "ignore")
 
 def limit_pct(code, name):
     """涨跌幅限制(%)：科创/创业20，北交所30，ST 5，主板10"""
