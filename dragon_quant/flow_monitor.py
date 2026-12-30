@@ -382,7 +382,9 @@ class Engine:
             for code in zt_codes - self.prev_zt:
                 lbc = next((r.get("lbc", 1) for r in zt if r["c"] == code), 1)
                 theme = main_theme.get(code, "")
-                themes = "、".join(stock_themes.get(code, [])[:3])
+                themes = "、".join((stock_themes.get(code) or fetch_themes(code))[:3])
+                if not theme and themes:
+                    theme = themes.split("、")[0]
                 # 同题材跟涨股：扩散成员中未封板、涨幅靠前者
                 followers = []
                 for d in diffusion:
@@ -404,7 +406,9 @@ class Engine:
                                 f"seal:{code}:{lbc}")
             for code in zb_codes - self.prev_zb:
                 theme = main_theme.get(code, "")
-                themes = "、".join(stock_themes.get(code, [])[:3])
+                themes = "、".join((stock_themes.get(code) or fetch_themes(code))[:3])
+                if not theme and themes:
+                    theme = themes.split("、")[0]
                 self.push_alert(trade_date, "炸板",
                                 f"{name_of.get(code, code)} {code} 炸板",
                                 "触及涨停后打开"
