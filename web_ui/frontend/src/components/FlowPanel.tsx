@@ -387,11 +387,15 @@ export function FlowPanel() {
             {themeDetail && themeDetail.theme === d.theme && (
               <div style={{ fontSize: 12.5 }}>
                 {themeDetail.stocks.map((st) => (
-                  <div key={st.code} style={{ ...rowBase, borderLeftColor: color }}>
-                    <b>{st.name}</b>
-                    <span style={dim}>{st.code}</span>
+                  <div key={st.code} style={{
+                    display: "grid", alignItems: "center", gap: 10,
+                    gridTemplateColumns: "170px 130px 90px 1fr",
+                    padding: "3.5px 7px", fontSize: 12.5, whiteSpace: "nowrap",
+                    borderRadius: 6, borderLeft: `3px solid ${color}`,
+                  }}>
+                    <span><b>{st.name}</b> <span style={dim}>{st.code}</span></span>
                     <span style={dim}>现价{st.price} · 额{st.amount_yi}亿</span>
-                    <span style={right}>
+                    <span>
                       <b style={{ color: st.pct >= 0 ? "#ff2e4d" : "#12b76a" }}>
                         {st.pct >= 0 ? "+" : ""}{st.pct.toFixed(2)}%
                       </b>
