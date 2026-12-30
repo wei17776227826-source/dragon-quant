@@ -168,6 +168,29 @@ export function FlowPanel() {
         </Group>
       }
     >
+      {state.attack && state.attack.themes.length > 0 && (
+        <div style={{ marginBottom: 10, fontSize: 13, lineHeight: 1.9 }}>
+          <b>🎯 资金进攻方向：</b>
+          {state.attack.themes.map((t, i) => (
+            <span key={t.theme} style={{ marginRight: 12 }}>
+              <b>{i + 1}. {t.theme}</b> 扩散{t.count}家·主导{t.main_count}家
+              {t.growth > 0 && <span style={{ color: "#ff2e4d" }}> ↑+{t.growth}</span>}
+            </span>
+          ))}
+          {state.attack.stocks.length > 0 && (
+            <div>
+              <b>进攻个股（每拍占比）：</b>
+              {state.attack.stocks.slice(0, 6).map((h) => (
+                <span key={h.code} style={{ marginRight: 12 }}>
+                  {h.name} <b style={{ color: h.pct >= 0 ? "#ff2e4d" : "#12b76a" }}>
+                    {h.pct >= 0 ? "+" : ""}{h.pct.toFixed(2)}%</b>
+                  <span style={{ opacity: 0.7 }}> 每拍{h.tick_share.toFixed(2)}%</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div
         ref={boardRef}
         style={{

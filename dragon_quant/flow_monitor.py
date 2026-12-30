@@ -405,6 +405,24 @@ class Engine:
                                     f"竞价额{row['amount_yi']}亿，量比昨日{row['amount_ratio']}%",
                                     f"auction:{row['code']}")
 
+        # ---- 资金进攻方向：扩散家数+主导家数+扩散增速综合排序 ----
+        attack_themes = []
+        for d in diffusion:
+            growth = d["count"] - self.prev_theme_count.get(d["theme"], d["count"])
+            score = d["main_count"] * 2 + d["count"] + max(growth, 0) * 3
+            attack_themes.append({"theme": d["theme"], "rank": d["rank"],
+                                  "count": d["count"], "main_count": d["main_count"],
+                                  "growth": growth, "score": score})
+        attack_themes.sort(key=lambda x: -x["score"])
+        # 进攻个股：每拍成交占比高且涨幅未封死的命中股（资金正在涌入）
+        attack_stocks = sorted(
+            [h for h in hits if h.get("tick_share") is not None],
+            key=lambda h: -h["tick_share"])[:8]
+        attack = {"themes": attack_themes[:5],
+                  "stocks": [{"code": h["code"], "name": h["name"], "pct": h["pct"],
+                              "tick_share": h["tick_share"], "theme": h.get("theme", ""),
+                              "kind": h.get("kind", "")} for h in attack_stocks]}
+
         max_lbc = max([c["lbc"] for c in ceiling], default=0)
         state = {
             "status": "ok",
@@ -419,6 +437,7 @@ class Engine:
                            for k in sorted({c["lbc"] for c in ceiling}, reverse=True)},
             },
             "hits": hits, "diffusion": diffusion, "ceiling": ceiling[:18],
+            "attack": attack,
             "auction": auction, "alerts": self.alerts,
             "webhook_configured": bool(CONFIG.get("webhook_url")),
             "sources": "新浪行情中心涨幅榜 / 东财涨停池·炸板池 / 东财F10核心题材",

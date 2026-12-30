@@ -2207,6 +2207,10 @@ export interface FlowState {
   stats: { zt_count: number; zb_count: number; max_lbc: number;
            seal_rate: number | null; ladder: Record<string, number> };
   hits: FlowHit[]; diffusion: FlowTheme[]; ceiling: FlowCeiling[];
+  attack?: {
+    themes: { theme: string; rank: string; count: number; main_count: number; growth: number; score: number }[];
+    stocks: { code: string; name: string; pct: number; tick_share: number; theme: string; kind: string }[];
+  };
   auction: { phase: string; prev_trade_date: string; strong: number;
              weak: number; rows: FlowAuctionRow[] };
   alerts: FlowAlert[];
