@@ -604,6 +604,8 @@ def theme_detail(theme: str, top: int = 30) -> dict:
         if len(rows) < 500:
             break
         page += 1
+    # 剔除科创板(688)与创业板(300/301)：用户无权限买入
+    codes = [c for c in codes if not c.startswith(("688", "300", "301"))]
     quotes = fetch_tencent(codes)
     stocks = []
     for code in codes:
