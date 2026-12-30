@@ -571,3 +571,74 @@ def start_engine():
         _STARTED = True
         threading.Thread(target=ENGINE.run_forever, daemon=True).start()
     return ENGINE
+
+_THEME_DETAIL_CACHE = {}
+
+def theme_detail(theme: str, top: int = 30) -> dict:
+    """题材全部成分股（F10精确题材）按涨幅降序 + 核心反抽模型盈亏比。
+
+    成分股来自东财F10核心题材反查，报价走腾讯/新浪批量接口；
+    盈亏比对涨幅靠前且未封板的个股用核心反抽 score_stock 计算。
+    结果缓存60秒，避免点击时重复拉取数百只成分股报价。
+    """
+    now = time.time()
+    cached = _THEME_DETAIL_CACHE.get(theme)
+    if cached and now - cached[0] < 60:
+        return cached[1]
+    codes, names = [], {}
+    page = 1
+    while page <= 12:
+        q = urllib.parse.urlencode({
+            "reportName": "RPT_F10_CORETHEME_BOARDTYPE",
+            "columns": "SECUCODE,SECURITY_NAME_ABBR,BOARD_NAME,IS_PRECISE",
+            "filter": f'(BOARD_NAME="{theme}")(IS_PRECISE="1")',
+            "pageNumber": page, "pageSize": 500, "source": "HSF10", "client": "PC"})
+        data = json.loads(http_get(
+            "https://datacenter.eastmoney.com/securities/api/data/v1/get?" + q))
+        rows = (data.get("result") or {}).get("data") or []
+        for r in rows:
+            code = (r.get("SECUCODE") or "").split(".")[0]
+            if code and code not in names:
+                codes.append(code)
+                names[code] = r.get("SECURITY_NAME_ABBR") or code
+        if len(rows) < 500:
+            break
+        page += 1
+    quotes = fetch_tencent(codes)
+    stocks = []
+    for code in codes:
+        qt = quotes.get(code)
+        if not qt or not qt.get("price"):
+            continue
+        stocks.append({"code": code, "name": qt.get("name") or names[code],
+                       "price": qt["price"], "pct": qt["pct"],
+                       "amount_yi": round((qt.get("amount") or 0) / 1e8, 2)})
+    stocks.sort(key=lambda x: -x["pct"])
+    stocks = stocks[:top]
+    # 核心反抽模型盈亏比：未封板个股逐只打分（封板股无买入节点，标-）
+    try:
+        from dragon_quant import reversal_scan as rs
+        rr_done = 0
+        for st in stocks:
+            if st["pct"] >= 9.5 or rr_done >= 10:
+                st["rr"] = None; st["score"] = None; st["verdict"] = "已封板"
+                continue
+            try:
+                bars = rs.fetch_daily_bars(st["code"], limit=80)
+                sc = rs.score_stock(st["code"], st["name"], bars)
+                plan = sc.get("plan") or {}
+                st["rr"] = plan.get("rr"); st["score"] = sc.get("score")
+                st["verdict"] = sc.get("verdict")
+                st["entry_low"] = plan.get("entry_low")
+                st["entry_high"] = plan.get("entry_high")
+                st["stop"] = plan.get("stop")
+                rr_done += 1
+            except Exception:
+                st["rr"] = None; st["score"] = None; st["verdict"] = ""
+    except Exception:
+        pass
+    result = {"theme": theme, "total": len(codes), "stocks": stocks,
+              "updated_at": datetime.now().strftime("%H:%M:%S")}
+    _THEME_DETAIL_CACHE[theme] = (now, result)
+    return result
+

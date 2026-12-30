@@ -721,6 +721,16 @@ def api_flow_state(api: "Api", params, query, body) -> dict:
     return collect()
 
 
+@route("GET /api/flow/theme")
+def api_flow_theme(api: "Api", params, query, body) -> dict:
+    """题材全部成分股按涨幅降序 + 核心反抽模型盈亏比。query: theme=题材名"""
+    from dragon_quant.flow_monitor import theme_detail
+    theme = (query.get("theme") or [""])[0] if isinstance(query.get("theme"), list) else query.get("theme", "")
+    if not theme:
+        raise ApiError("缺少 theme 参数", 400)
+    return theme_detail(theme)
+
+
 # ════════════════════════════════════════════════════════════
 # Cookie
 # ════════════════════════════════════════════════════════════

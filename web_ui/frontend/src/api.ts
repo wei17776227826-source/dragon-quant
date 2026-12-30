@@ -2219,3 +2219,16 @@ export interface FlowState {
 export async function fetchFlowState(): Promise<FlowState> {
   return getJson<FlowState>("/api/flow/state", "资金流向");
 }
+
+export interface FlowThemeStock {
+  code: string; name: string; price: number; pct: number; amount_yi: number;
+  score?: number | null; rr?: number | null; verdict?: string;
+  entry_low?: number; entry_high?: number; stop?: number;
+}
+export interface FlowThemeDetail {
+  theme: string; total: number; stocks: FlowThemeStock[]; updated_at: string;
+}
+export async function fetchFlowTheme(theme: string): Promise<FlowThemeDetail> {
+  return getJson<FlowThemeDetail>(
+    `/api/flow/theme?theme=${encodeURIComponent(theme)}`, "题材成分股");
+}

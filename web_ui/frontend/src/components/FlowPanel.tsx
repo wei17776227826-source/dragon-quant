@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Group, SimpleGrid, Stack, Text } from "@mantine/core";
-import { fetchFlowState, type FlowState } from "../api";
+import { fetchFlowState, fetchFlowTheme, type FlowState, type FlowThemeDetail } from "../api";
 import { SectionCard } from "./SectionCard";
 
 /**
@@ -38,6 +38,18 @@ export function FlowPanel() {
   const [wires, setWires] = useState("");
   const [hover, setHover] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [themeDetail, setThemeDetail] = useState<FlowThemeDetail | null>(null);
+  const [themeLoading, setThemeLoading] = useState(false);
+  useEffect(() => {
+    if (!selected) { setThemeDetail(null); return; }
+    let alive = true;
+    setThemeLoading(true);
+    fetchFlowTheme(selected)
+      .then((d) => { if (alive) setThemeDetail(d); })
+      .catch(() => { if (alive) setThemeDetail(null); })
+      .finally(() => { if (alive) setThemeLoading(false); });
+    return () => { alive = false; };
+  }, [selected]);
   const boardRef = useRef<HTMLDivElement>(null);
   const pollRef = useRef(20);
   const seenAlerts = useRef<string[] | null>(null);
@@ -366,6 +378,33 @@ export function FlowPanel() {
                 <Text size="xs" c="dimmed" mb={4}>扩散成员（同属该题材，主导归属在其他题材）</Text>
                 <Group gap={6}>{others.map(chip)}</Group>
               </>
+            )}
+            <Text size="xs" c="dimmed" mt={12} mb={4}>
+              全部成分股（涨幅由高到低 · 盈亏比为核心反抽模型）
+              {themeDetail && ` · 共${themeDetail.total}只 · 更新${themeDetail.updated_at}`}
+            </Text>
+            {themeLoading && <Text size="xs" c="dimmed">加载成分股与模型盈亏比中…</Text>}
+            {themeDetail && themeDetail.theme === d.theme && (
+              <div style={{ fontSize: 12.5 }}>
+                {themeDetail.stocks.map((st) => (
+                  <div key={st.code} style={{ ...rowBase, borderLeftColor: color }}>
+                    <b>{st.name}</b>
+                    <span style={dim}>{st.code}</span>
+                    <span style={dim}>现价{st.price} · 额{st.amount_yi}亿</span>
+                    <span style={right}>
+                      <b style={{ color: st.pct >= 0 ? "#ff2e4d" : "#12b76a" }}>
+                        {st.pct >= 0 ? "+" : ""}{st.pct.toFixed(2)}%
+                      </b>
+                      <span style={{ marginLeft: 10 }}>
+                        {st.rr != null
+                          ? <>评分{st.score} · 盈亏比 <b style={{ color: st.rr >= 2 ? "#ffd166" : "#dbe4f5" }}>{st.rr}</b>
+                              {st.entry_low != null && <span style={dim}> 入场{st.entry_low}-{st.entry_high} 止损{st.stop}</span>}</>
+                          : <span style={dim}>{st.verdict || "-"}</span>}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         );
