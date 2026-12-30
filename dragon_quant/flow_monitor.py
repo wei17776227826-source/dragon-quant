@@ -274,6 +274,11 @@ class Engine:
                 break
         _, zb = fetch_pool("ZB", trade_date)
         spot = fetch_spot_top()
+        # 剔除科创板(688)与创业板(300/301)：用户无权限买入
+        _excl = ("688", "300", "301")
+        zt = [r for r in zt if not str(r.get("c", "")).startswith(_excl)]
+        zb = [r for r in zb if not str(r.get("c", "")).startswith(_excl)]
+        spot = [x for x in spot if not x["code"].startswith(_excl)]
         spot_by_code = {s["code"]: s for s in spot}
 
         # ---- 右栏：天花板池（连板梯队）----
