@@ -244,6 +244,29 @@ def _hot_filter(rows):
     return out, hot
 
 
+def _attach_themes(rows):
+    """给每只股票标当前跟随的题材：优先当日热门扩散题材，其次F10核心题材首个。"""
+    from dragon_quant.flow_monitor import Engine, fetch_themes
+    try:
+        diffusion = Engine().build().get("diffusion", [])
+    except Exception:
+        diffusion = []
+    hot_rank = {d["theme"]: i for i, d in enumerate(diffusion)
+                if d.get("count", 0) >= 3}
+    def work(r):
+        if r.get("themes"):
+            return
+        try:
+            themes = fetch_themes(r["code"])
+        except Exception:
+            themes = []
+        hit = sorted([t for t in themes if t in hot_rank],
+                     key=lambda t: hot_rank[t])
+        r["themes"] = hit[:2] if hit else themes[:2]
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        list(ex.map(work, rows))
+
+
 def scan(ma_n=5, force=False, hot=False):
     """返回贴近指定均线的股票列表；缓存未就绪时 building=True，前端轮询。"""
     if ma_n not in MA_OPTIONS:
@@ -289,13 +312,17 @@ def scan(ma_n=5, force=False, hot=False):
                 m.get("recent_vol_ratio") or 0), 2),
             "closes": m.get("closes", []),
         })
+    rows = [r for r in rows if "银行" not in r["name"]]   # 剔除银行板块
     rows.sort(key=lambda x: -x["score"])
     hot_themes = []
     if hot:
         rows, hot_themes = _hot_filter(rows)
+    total = len(rows)
+    rows = rows[:60]
+    _attach_themes(rows)
     return {
         "hot": hot, "hot_themes": hot_themes,
-        "ma": ma_n, "rows": rows[:60], "total": len(rows),
+        "ma": ma_n, "rows": rows, "total": total,
         "universe": len(spot), "building": building,
         "progress": progress, "error": error,
         "updated_at": datetime.fromtimestamp(spot_at).strftime("%H:%M:%S")
