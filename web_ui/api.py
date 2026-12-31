@@ -743,7 +743,7 @@ def api_ma_touch(api: "Api", params, query, body) -> dict:
         ma = int(q("ma") or 5)
     except ValueError:
         ma = 5
-    return scan(ma, force=q("force") == "1")
+    return scan(ma, force=q("force") == "1", hot=q("hot") == "1")
 
 
 # ════════════════════════════════════════════════════════════

@@ -2237,12 +2237,15 @@ export interface MaTouchRow {
   code: string; name: string; price: number; pct: number; amount: number;
   ma: number; dist: number; low_dist: number; bounce: number;
   above_ma: boolean; closes: number[]; score: number; first_touch: boolean;
+  vol_ratio: number; themes?: string[];
 }
 export interface MaTouchResult {
   ma: number; rows: MaTouchRow[]; total: number; universe: number;
   building: boolean; progress: string; error: string; updated_at: string;
+  hot: boolean; hot_themes: string[];
 }
-export async function fetchMaTouch(ma: number, force = false): Promise<MaTouchResult> {
+export async function fetchMaTouch(ma: number, force = false, hot = false): Promise<MaTouchResult> {
   return getJson<MaTouchResult>(
-    `/api/monitor/ma-touch?ma=${ma}${force ? "&force=1" : ""}`, "均线贴近扫描");
+    `/api/monitor/ma-touch?ma=${ma}${force ? "&force=1" : ""}${hot ? "&hot=1" : ""}`,
+    "均线贴近扫描");
 }

@@ -36,17 +36,18 @@ function Spark({ row, ma }: { row: MaTouchRow; ma: number }) {
 
 export function MaTouchPanel() {
   const [ma, setMa] = useState(5);
+  const [hot, setHot] = useState(false);
   const [data, setData] = useState<MaTouchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const timer = useRef<number | null>(null);
 
-  const load = useCallback(async (m: number, force = false) => {
+  const load = useCallback(async (m: number, force = false, h = hot) => {
     setLoading(true);
     try {
-      const d = await fetchMaTouch(m, force);
+      const d = await fetchMaTouch(m, force, h);
       setData(d);
       if (d.building) {
-        timer.current = window.setTimeout(() => load(m), 4000);
+        timer.current = window.setTimeout(() => load(m, false, h), 4000);
       }
     } catch {
       /* 后端未就绪时静默，按钮可重试 */
@@ -56,9 +57,9 @@ export function MaTouchPanel() {
   }, []);
 
   useEffect(() => {
-    load(ma);
+    load(ma, false, hot);
     return () => { if (timer.current) window.clearTimeout(timer.current); };
-  }, [ma, load]);
+  }, [ma, hot, load]);
 
   const pctColor = (v: number) => (v >= 0 ? "#ff4d6d" : "#3ddc97");
 
@@ -78,13 +79,20 @@ export function MaTouchPanel() {
               {m}日线
             </Button>
           ))}
+          <Button size="xs" variant={hot ? "filled" : "light"}
+            color={hot ? "orange" : "gray"}
+            onClick={() => setHot(!hot)}>
+            🔥 热门题材+近期放量
+          </Button>
           <Button size="xs" variant="subtle" loading={loading}
             onClick={() => load(ma, true)}>
             刷新
           </Button>
           {data && !data.building && (
             <Text size="xs" c="dimmed">
-              共 {data.total} 只贴近 MA{ma}（扫描 {data.universe} 只
+              共 {data.total} 只贴近 MA{ma}{hot && data.hot_themes.length
+                ? ` · 热门题材：${data.hot_themes.slice(0, 6).join("、")}` : ""}
+              （扫描 {data.universe} 只
               {data.updated_at ? `，报价 ${data.updated_at}` : ""}）
             </Text>
           )}
@@ -129,7 +137,8 @@ export function MaTouchPanel() {
               </div>
               <div style={{ color: "#7d8db0" }}>
                 日内低点距线 {r.low_dist.toFixed(2)}% · 自低点反弹 +{r.bounce.toFixed(2)}%
-                · 成交 {(r.amount / 1e8).toFixed(2)}亿
+                · 成交 {(r.amount / 1e8).toFixed(2)}亿 · 量比 {r.vol_ratio.toFixed(2)}
+                {r.themes?.length ? ` · ${r.themes.join("、")}` : ""}
               </div>
             </div>
           </Group>

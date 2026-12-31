@@ -43,7 +43,7 @@ def _fetch_universe_em():
         url = (f"https://82.push2.eastmoney.com/api/qt/clist/get?pn={pn}&pz=100"
                "&po=1&np=1&fltt=2&invt=2&fid=f6"
                "&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23"
-               "&fields=f12,f14,f2,f3,f6,f15,f16,f17,f18")
+               "&fields=f12,f14,f2,f3,f5,f6,f15,f16,f17,f18")
         data = None
         time.sleep(0.6)
         for _ in range(3):
@@ -59,7 +59,7 @@ def _fetch_universe_em():
             try:
                 rows.append({"code": r["f12"], "name": r["f14"],
                              "price": float(r["f2"]), "pct": float(r["f3"]),
-                             "amount": float(r["f6"]), "high": float(r["f15"]),
+                             "amount": float(r["f6"]), "volume": float(r.get("f5") or 0), "high": float(r["f15"]),
                              "low": float(r["f16"]), "open": float(r["f17"]),
                              "prev_close": float(r["f18"])})
             except (KeyError, TypeError, ValueError):
@@ -85,7 +85,7 @@ def _fetch_universe_sina():
                 rows.append({"code": r["code"], "name": r["name"],
                              "price": float(r["trade"]),
                              "pct": float(r["changepercent"]),
-                             "amount": float(r["amount"]),
+                             "amount": float(r["amount"]), "volume": float(r["volume"]) / 100,
                              "high": float(r["high"]), "low": float(r["low"]),
                              "open": float(r["open"]),
                              "prev_close": float(r["settlement"])})
@@ -118,6 +118,11 @@ def _ma_of(code):
     out["closes"] = [round(c, 3) for c in closes[-30:]]
     vols = [b.get("vol") or 0 for b in bars[-6:-1]]
     out["avg_vol5"] = sum(vols) / len(vols) if vols else 0
+    recent = [b.get("vol") or 0 for b in bars[-3:]]
+    prior = [b.get("vol") or 0 for b in bars[-13:-3]]
+    out["recent_vol_ratio"] = round(
+        (sum(recent) / len(recent)) / (sum(prior) / len(prior)), 2) \
+        if recent and prior and sum(prior) else 0
     return code, out
 
 
@@ -155,7 +160,7 @@ def _refresh_quotes(spot):
                     continue
                 by[code].update(price=price, open=float(f[1]),
                                 high=float(f[4]), low=float(f[5]),
-                                amount=float(f[9]), prev_close=prev,
+                                amount=float(f[9]), volume=float(f[8]) / 100, prev_close=prev,
                                 pct=round((price / prev - 1) * 100, 2) if prev else 0)
             except (ValueError, IndexError):
                 continue
@@ -212,7 +217,34 @@ def _ensure(force=False):
     threading.Thread(target=_build, daemon=True).start()
 
 
-def scan(ma_n=5, force=False):
+def _hot_filter(rows):
+    """只留热门题材（当日扩散>=3家）且近期放量（量比>=1.2）的股票。"""
+    from dragon_quant.flow_monitor import Engine, fetch_themes
+    try:
+        diffusion = Engine().build().get("diffusion", [])
+    except Exception:
+        diffusion = []
+    hot = [d["theme"] for d in diffusion if d.get("count", 0) >= 3][:12]
+    hot_set = set(hot)
+    cand = [r for r in rows[:150] if r.get("vol_ratio", 0) >= 1.2]
+    def check(r):
+        try:
+            themes = fetch_themes(r["code"])
+        except Exception:
+            themes = []
+        hit = [t for t in themes if t in hot_set]
+        return r, hit
+    out = []
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        for r, hit in ex.map(check, cand):
+            if hit:
+                r["themes"] = hit
+                out.append(r)
+    out.sort(key=lambda x: -x["score"])
+    return out, hot
+
+
+def scan(ma_n=5, force=False, hot=False):
     """返回贴近指定均线的股票列表；缓存未就绪时 building=True，前端轮询。"""
     if ma_n not in MA_OPTIONS:
         ma_n = 5
@@ -252,10 +284,17 @@ def scan(ma_n=5, force=False):
             "low_dist": round((r["low"] / ma_v - 1) * 100, 2),
             "bounce": round(bounce, 2),
             "above_ma": r["price"] >= ma_v,
+            "vol_ratio": round(max(
+                (r.get("volume") or 0) / m["avg_vol5"] if m.get("avg_vol5") else 0,
+                m.get("recent_vol_ratio") or 0), 2),
             "closes": m.get("closes", []),
         })
     rows.sort(key=lambda x: -x["score"])
+    hot_themes = []
+    if hot:
+        rows, hot_themes = _hot_filter(rows)
     return {
+        "hot": hot, "hot_themes": hot_themes,
         "ma": ma_n, "rows": rows[:60], "total": len(rows),
         "universe": len(spot), "building": building,
         "progress": progress, "error": error,
