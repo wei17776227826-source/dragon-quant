@@ -731,6 +731,21 @@ def api_flow_theme(api: "Api", params, query, body) -> dict:
     return theme_detail(theme)
 
 
+
+@route("GET /api/monitor/ma-touch")
+def api_ma_touch(api: "Api", params, query, body) -> dict:
+    """均线贴近扫描：贴近 MA5/10/20/30、未大破位、有承接的主板股。
+    query: ma=5|10|20|30, force=1 强制刷新。首次扫描建缓存约1-2分钟，
+    building=True 时前端轮询。"""
+    from dragon_quant.ma_touch import scan
+    q = lambda k: (query.get(k) or [""])[0] if isinstance(query.get(k), list) else query.get(k, "")
+    try:
+        ma = int(q("ma") or 5)
+    except ValueError:
+        ma = 5
+    return scan(ma, force=q("force") == "1")
+
+
 # ════════════════════════════════════════════════════════════
 # Cookie
 # ════════════════════════════════════════════════════════════

@@ -2232,3 +2232,17 @@ export async function fetchFlowTheme(theme: string): Promise<FlowThemeDetail> {
   return getJson<FlowThemeDetail>(
     `/api/flow/theme?theme=${encodeURIComponent(theme)}`, "题材成分股");
 }
+
+export interface MaTouchRow {
+  code: string; name: string; price: number; pct: number; amount: number;
+  ma: number; dist: number; low_dist: number; bounce: number;
+  above_ma: boolean; closes: number[]; score: number; first_touch: boolean;
+}
+export interface MaTouchResult {
+  ma: number; rows: MaTouchRow[]; total: number; universe: number;
+  building: boolean; progress: string; error: string; updated_at: string;
+}
+export async function fetchMaTouch(ma: number, force = false): Promise<MaTouchResult> {
+  return getJson<MaTouchResult>(
+    `/api/monitor/ma-touch?ma=${ma}${force ? "&force=1" : ""}`, "均线贴近扫描");
+}
