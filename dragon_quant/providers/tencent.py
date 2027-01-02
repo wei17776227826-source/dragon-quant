@@ -112,7 +112,13 @@ class TencentProvider(StockProvider):
             if len(q) < 2:
                 continue
             val = q[1].strip(';"\' ')
-            return _parse_gtimg_quote(val)
+            quote = _parse_gtimg_quote(val)
+            if quote:
+                # 扶摇混合接入：配置了 Key 时用扶摇快照覆盖价格层，
+                # 名称/换手/量比/市值/封单仍用腾讯字段；扶摇不可用自动跳过
+                from dragon_quant.providers import fuyao
+                fuyao.overlay_quotes([quote])
+            return quote
         return None
 
     def batch_get_quotes(self, codes: list[str]) -> list[Quote]:
@@ -132,7 +138,10 @@ class TencentProvider(StockProvider):
             quote = _parse_gtimg_quote(val)
             if quote:
                 result.append(quote)
-        return result
+        # 扶摇混合接入：配置了 Key 时用扶摇快照覆盖价格层（5 秒轮询的价格源），
+        # 名称/换手/量比/市值/封单仍用腾讯字段；扶摇不可用自动跳过
+        from dragon_quant.providers import fuyao
+        return fuyao.overlay_quotes(result)
 
     # ─── 日 K 线 (fallback) — 通过 gtimg 合成 ───
 

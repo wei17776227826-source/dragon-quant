@@ -174,6 +174,20 @@ def fetch_tencent(codes):
                 }
             except (ValueError, IndexError):
                 continue
+    # 扶摇混合接入：配置了 Key 时用扶摇快照覆盖价格层（现价/涨跌幅/开高低/成交额），
+    # 名称等扶摇没有的字段保留腾讯/新浪；未配置或扶摇不可用（限流/日限额）自动跳过
+    try:
+        from dragon_quant.providers import fuyao
+        if fuyao.configured() and out:
+            for code, snap in fuyao.fetch_snapshot(list(out)).items():
+                row = out.get(code)
+                if row and snap.get("price"):
+                    row.update({"price": snap["price"], "pct": snap["pct"],
+                                "open": snap["open_px"] or row.get("open", 0),
+                                "amount": snap["amount"] or row.get("amount", 0),
+                                "high": snap["high"], "low": snap["low"]})
+    except Exception as e:
+        print(f"[fuyao] 快照失败，走腾讯/新浪报价: {e}", file=sys.stderr)
     return out
 
 def load_theme_cache():
